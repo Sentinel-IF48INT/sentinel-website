@@ -4,6 +4,10 @@
 --  Run:   psql -U postgres -d sentinel -f db/schema.sql
 -- ============================================================================
 
+DROP VIEW IF EXISTS v_active_destination_advisories;
+DROP VIEW IF EXISTS v_whitelisted_destinations;
+DROP VIEW IF EXISTS v_user_profiles;
+
 DROP TABLE IF EXISTS AdvisorySource;
 DROP TABLE IF EXISTS Watchlist;
 DROP TABLE IF EXISTS EmergencyContact;
@@ -73,3 +77,86 @@ CREATE TABLE AdvisorySource (
     published_at           TIMESTAMPTZ,
     updated_at             TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
+
+-- View Security -- 
+
+-- View 1: Safe User Profile (Hides password_hash from general queries)
+CREATE VIEW v_user_profiles AS
+SELECT
+    user_id,
+    email,
+    username,
+    first_name,
+    last_name,
+    user_role
+FROM Users;
+
+-- View 2: Traveler-Safe Whitelisted Destinations (UC-1 / UC-10)
+-- Ensures unwhitelisted/draft countries are never exposed to regular travelers
+CREATE VIEW v_whitelisted_destinations AS
+SELECT
+    country_id,
+    country_name,
+    iso_alpha_3_code,
+    risk_category,
+    general_info
+FROM Destination
+WHERE is_whitelisted = TRUE;
+
+-- View 3: Active Safety Advisories with Consular Contacts (UC-2 / UC-3)
+-- Only exposes active alerts (is_active = TRUE) for whitelisted destinations
+CREATE VIEW v_active_destination_advisories AS
+SELECT
+    d.country_id,
+    d.country_name,
+    d.iso_alpha_3_code,
+    d.risk_category,
+    sa.alert_id,
+    sa.risk_level,
+    sa.title          AS alert_title,
+    sa.detail         AS alert_detail,
+    ec.contact_id,
+    ec.mission_name,
+    ec.hotline,
+    ec.email          AS consular_email
+FROM Destination d
+LEFT JOIN SafetyAlert sa
+       ON sa.destination_country_id = d.country_id AND sa.is_active = TRUE
+LEFT JOIN EmergencyContact ec
+       ON ec.destination_country_id = d.country_id
+WHERE d.is_whitelisted = TRUE;
+
+--RBAC & Grant/Revoke -- 
+
+-- Create roles idempotently so re-running the script won't fail
+DO $$
+BEGIN
+    -- Role 1: Next.js backend application role (Least Privilege: CRUD only, no DDL)
+    IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'sentinel_app') THEN
+        CREATE ROLE sentinel_app WITH LOGIN PASSWORD 'SentinelApp_DbPass2026!';
+    END IF;
+    -- Role 2: Read-only traveler / public API role
+    IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'sentinel_traveler_ro') THEN
+        CREATE ROLE sentinel_traveler_ro NOLOGIN;
+    END IF;
+    -- Role 3: Consular administrator role
+    IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'sentinel_admin') THEN
+        CREATE ROLE sentinel_admin NOLOGIN;
+    END IF;
+END
+$$;
+-- Baseline lockdown: revoke default public access
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC;
+-- Traveler read-only role (views only, no direct access to Users.password_hash)
+GRANT SELECT ON v_whitelisted_destinations, v_active_destination_advisories TO sentinel_traveler_ro;
+-- Next.js application role (CRUD only, no DROP/TRUNCATE)
+GRANT SELECT ON v_user_profiles, v_whitelisted_destinations, v_active_destination_advisories TO sentinel_app;
+GRANT SELECT, INSERT, UPDATE ON Users TO sentinel_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON Watchlist, Destination, SafetyAlert, EmergencyContact, AdvisorySource TO sentinel_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sentinel_app;
+REVOKE DELETE, TRUNCATE ON Users FROM sentinel_app;
+-- Administrator role
+GRANT ALL PRIVILEGES ON Destination, SafetyAlert, EmergencyContact, AdvisorySource TO sentinel_admin;
+GRANT SELECT ON v_user_profiles TO sentinel_admin;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sentinel_admin;
