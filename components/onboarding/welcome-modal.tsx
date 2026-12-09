@@ -5,6 +5,7 @@ import {
   ArrowRight,
   BellRing,
   Compass,
+  HelpCircle,
   MapPin,
   PhoneCall,
   ShieldAlert,
@@ -58,6 +59,7 @@ export default function WelcomeModal({
 }: WelcomeModalProps) {
   const [destinationInput, setDestinationInput] = useState("");
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [riskGuideOpen, setRiskGuideOpen] = useState(false);
 
   const suggestions = useMemo(() => {
     const q = destinationInput.trim().toLowerCase();
@@ -105,52 +107,84 @@ export default function WelcomeModal({
 
         {/* Brand Header */}
         <div className="flex flex-col items-center text-center mb-5">
-          <div className="size-12 rounded-2xl bg-gradient-to-br from-[#00968A] to-[#021B43] text-white font-bold text-xl flex items-center justify-center shadow-md shadow-teal-800/20 ring-1 ring-inset ring-white/25 mb-3">
-            S
+          <div className="flex items-center justify-center gap-3">
+            <div className="size-10 rounded-xl bg-gradient-to-br from-[#00968A] to-[#021B43] text-white font-bold text-lg flex items-center justify-center shadow-md shadow-teal-800/20 ring-1 ring-inset ring-white/25 shrink-0">
+              S
+            </div>
+            <h2
+              id="welcome-title"
+              className="text-2xl font-bold tracking-[0.26em] text-[#021B43]"
+            >
+              SENTINEL
+            </h2>
           </div>
-          <h2
-            id="welcome-title"
-            className="text-2xl font-bold tracking-[0.28em] text-[#021B43] pl-[0.28em]"
-          >
-            SENTINEL
-          </h2>
-          <p className="mt-1.5 text-xs text-slate-600 leading-relaxed max-w-sm">
-            Real-time travel safety &amp; KBRI consular guidance for Indonesian
-            travelers (WNI).
+          <p className="mt-2 text-xs text-slate-600 leading-relaxed max-w-sm">
+            Geopolitical Travel Safety for Indonesian Passport Holders
           </p>
         </div>
 
         {/* 3-Item Value Proposition Summary */}
         <ul
           aria-label="What you get with SENTINEL"
-          className="mb-5 space-y-2 rounded-2xl bg-slate-50/90 p-3.5 ring-1 ring-slate-200/70 text-xs text-slate-700"
+          className="mb-5 space-y-2.5 rounded-2xl bg-slate-50/90 px-4 py-3.5 ring-1 ring-slate-200/70 text-xs font-medium text-slate-700"
         >
-          <li className="flex items-start gap-2.5">
-            <ShieldAlert className="size-4 text-[#00968A] shrink-0 mt-0.5" />
-            <span>
-              <strong className="font-semibold text-slate-900">
-                1. Destination Risk Level (L1–L4)
-              </strong>{" "}
-              — Instant clarity from normal precautions to do-not-travel alerts.
-            </span>
+          <li className="flex items-center gap-2.5">
+            <ShieldAlert className="size-4 text-[#00968A] shrink-0" />
+            <span>View destination safety levels (L1–L4)</span>
+            <div
+              className="relative inline-flex items-center"
+              onMouseEnter={() => setRiskGuideOpen(true)}
+              onMouseLeave={() => setRiskGuideOpen(false)}
+            >
+              <button
+                id="welcome-risk-guide-btn"
+                type="button"
+                onClick={() => setRiskGuideOpen((prev) => !prev)}
+                onFocus={() => setRiskGuideOpen(true)}
+                onBlur={() => setRiskGuideOpen(false)}
+                aria-label="View risk level guide"
+                aria-expanded={riskGuideOpen}
+                className="inline-flex items-center justify-center rounded-full text-slate-400 hover:text-[#00968A] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00968A] transition-colors"
+              >
+                <HelpCircle className="size-3.5" />
+              </button>
+              {riskGuideOpen && (
+                <div
+                  role="tooltip"
+                  className="absolute right-0 top-full mt-2 z-30 w-60 rounded-2xl bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-xl p-3 text-left"
+                >
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                    Risk Level Guide
+                  </p>
+                  <div className="space-y-1 text-[11px] font-normal text-slate-600">
+                    <div>
+                      <strong className="font-mono text-emerald-700">L1</strong>{" "}
+                      Low — normal precautions
+                    </div>
+                    <div>
+                      <strong className="font-mono text-amber-700">L2</strong>{" "}
+                      Elevated — extra caution
+                    </div>
+                    <div>
+                      <strong className="font-mono text-amber-800">L3</strong>{" "}
+                      Elevated — reconsider trip
+                    </div>
+                    <div>
+                      <strong className="font-mono text-rose-700">L4</strong>{" "}
+                      Critical — do not travel
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           </li>
-          <li className="flex items-start gap-2.5">
-            <BellRing className="size-4 text-[#00968A] shrink-0 mt-0.5" />
-            <span>
-              <strong className="font-semibold text-slate-900">
-                2. Active Safety Bulletins &amp; WNI Entry Checklist
-              </strong>{" "}
-              — Live advisories and required travel documents.
-            </span>
+          <li className="flex items-center gap-2.5">
+            <BellRing className="size-4 text-[#00968A] shrink-0" />
+            <span>Get safety bulletins &amp; entry checklist</span>
           </li>
-          <li className="flex items-start gap-2.5">
-            <PhoneCall className="size-4 text-[#00968A] shrink-0 mt-0.5" />
-            <span>
-              <strong className="font-semibold text-slate-900">
-                3. Nearest KBRI Embassy &amp; SOS Contacts
-              </strong>{" "}
-              — Direct consular hotlines and local emergency numbers.
-            </span>
+          <li className="flex items-center gap-2.5">
+            <PhoneCall className="size-4 text-[#00968A] shrink-0" />
+            <span>Find nearest KBRI &amp; emergency contacts</span>
           </li>
         </ul>
 
@@ -235,31 +269,6 @@ export default function WelcomeModal({
                   {quick}
                 </button>
               ))}
-            </div>
-          </div>
-
-          {/* Compact Risk Level Key (L1–L4) */}
-          <div className="rounded-2xl bg-slate-50/75 px-3 py-2 ring-1 ring-slate-200/60">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-              Risk Level Guide
-            </p>
-            <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-slate-600">
-              <span>
-                <strong className="font-mono text-emerald-700">L1</strong> Low —
-                normal precautions
-              </span>
-              <span>
-                <strong className="font-mono text-amber-700">L2</strong>{" "}
-                Elevated — extra caution
-              </span>
-              <span>
-                <strong className="font-mono text-amber-800">L3</strong>{" "}
-                Elevated — reconsider trip
-              </span>
-              <span>
-                <strong className="font-mono text-rose-700">L4</strong> Critical
-                — do not travel
-              </span>
             </div>
           </div>
 
