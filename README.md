@@ -10,7 +10,7 @@
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-v4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-14+-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org)
 ![Status](https://img.shields.io/badge/status-MVP-0D9488)
-![Tests](https://img.shields.io/badge/manual%20tests-12%2F12%20passing-success)
+![Tests](https://img.shields.io/badge/Vitest-24%2F24%20passing-success)
 
 </div>
 
@@ -30,13 +30,14 @@ The MVP covers **15 curated benchmark countries** and one origin citizenship (In
 
 | Feature | Description | Status |
 |---|---|:---:|
+| Onboarding & Risk Guide | Clear 3-item intro modal with quick-jump chips and plain-language L1–L4 risk guide | ✅ |
 | Destination search | English / Bahasa Indonesia names, ISO codes and aliases (e.g. `Japan`, `Jepang`) | ✅ |
 | Safety profile | Risk banner, advisory text, active alerts, KBRI contact card, SOS link for L4 | ✅ |
 | Interactive risk map | MapLibre GL map with color-coded markers and tooltips | ✅ |
-| Authentication + RBAC | Scrypt-hashed passwords, `TRAVELER` and `ADMINISTRATOR` roles | ✅ |
-| Watchlist | Save and remove destinations (Traveler only) | ✅ client state |
-| Admin mode | Simulate risk-level changes (Administrator only) | ✅ client state |
-| Reminder notes | Custom notes on watchlist items | 🟡 skeleton |
+| Authentication + RBAC | Scrypt-hashed passwords, HttpOnly HMAC session cookies, `TRAVELER` and `ADMINISTRATOR` roles | ✅ |
+| Forgot & Reset Password | Enumeration-safe reset request, SHA-256 single-use token, `[DEMO]` link preview, `/reset-password` UI | ✅ |
+| Watchlist | Save, remove, and add reminder notes on destinations (Traveler only) | ✅ |
+| Admin mode | Simulate risk-level changes and manage advisory sources (Administrator only) | ✅ |
 
 <details>
 <summary><b>Benchmark countries</b></summary>
@@ -103,7 +104,7 @@ DATABASE_URL=postgresql://postgres:<password>@localhost:5432/sentinel
 | Traveler | `raka.pratama@email.com` | `Sentinel@2026` |
 | Administrator | `dimas.handoko@email.com` | `Sentinel@2026` |
 
-These accounts are for local development only. The login modal also has quick-fill buttons.
+These accounts are for local development only. The Log In modal also has a collapsible **demo accounts** section for quick fill.
 
 ### Scripts
 
@@ -136,18 +137,22 @@ sentinel-web/
 ├── app/
 │   ├── api/
 │   │   ├── admin/destinations/route.ts # GET/PATCH risk overrides (ADMIN)
+│   │   ├── auth/forgot-password/route.ts # POST /api/auth/forgot-password
 │   │   ├── auth/login/route.ts         # POST /api/auth/login (sets HttpOnly cookie)
 │   │   ├── auth/logout/route.ts        # POST /api/auth/logout
 │   │   ├── auth/me/route.ts            # GET /api/auth/me
 │   │   ├── auth/register/route.ts      # POST /api/auth/register
+│   │   ├── auth/reset-password/route.ts # POST /api/auth/reset-password
 │   │   ├── destinations/route.ts       # GET /api/destinations?q=
 │   │   └── watchlist/route.ts          # GET/POST/DELETE /api/watchlist (TRAVELER)
+│   ├── reset-password/page.tsx         # Password reset page (?token=...)
 │   ├── globals.css
 │   ├── layout.tsx
 │   └── page.tsx                        # Main UI: search, alerts, map, watchlist, admin mode
 ├── components/
-│   ├── auth/login-modal.tsx            # Sign-in & RegExp-validated registration dialog
+│   ├── auth/login-modal.tsx            # Log In, Register & Forgot Password dialog
 │   ├── destination/document-checklist.tsx # WNI pre-departure entry checklist
+│   ├── onboarding/welcome-modal.tsx    # Value proposition & quick-jump welcome modal
 │   └── ui/mapcn-marker-content.tsx     # MapLibre GL wrapper
 ├── db/
 │   ├── schema.sql                      # PostgreSQL schema (3NF)
@@ -190,12 +195,18 @@ curl -X POST http://localhost:3000/api/auth/login \
 | `401` | Wrong email or password (same message for both) |
 | `503` | Database configured but unreachable |
 
+### `POST /api/auth/forgot-password` & `POST /api/auth/reset-password`
+
+- `POST /api/auth/forgot-password` accepts `{ "email": string }`, stores a SHA-256 hash of a random 32-byte token in `PasswordResetToken` (30-minute expiry), and always returns an enumeration-safe `200` response. When no SMTP server is configured in local/demo mode, it includes `demoResetUrl` (`/reset-password?token=...`) so the full flow can be tested without an external mail server.
+- `POST /api/auth/reset-password` accepts `{ "token": string, "password": string, "confirmPassword"?: string }`, verifies the token hash, expiry, and unused status, updates `password_hash` via `User.hashPassword()`, and marks the token used.
+
 ## Security
 
 - **SQL injection:** parameterized queries only
 - **Password storage:** salted scrypt hashes, never plaintext
+- **Password reset tokens:** 32-byte random tokens stored only as SHA-256 hashes with 30-minute expiry and single-use enforcement (`used_at`)
 - **Timing attacks:** constant-time comparison with `crypto.timingSafeEqual`
-- **Account enumeration:** identical `401` response for unknown email and wrong password
+- **Account enumeration:** identical `401` response for unknown email and wrong password on login, and identical `200` message on forgot-password requests
 - **Data exposure:** `passwordHash` is stripped from all API responses
 - **Input validation:** the server re-validates every field, even after client validation
 
@@ -215,10 +226,11 @@ npm run build      # production build
 - [x] HCI prototype with 15-country whitelist and MapLibre risk map
 - [x] PostgreSQL 3NF schema and seed data
 - [x] OOP domain model and end-to-end login
-- [ ] HttpOnly session cookie / JWT and route guard
-- [ ] Persist watchlist, alerts and emergency contacts
+- [x] HttpOnly session cookie and RBAC route guards
+- [x] Forgot password & single-use token reset flow
+- [x] Automated unit & integration tests with Vitest (7 suites, 24 tests)
 - [ ] Login rate limiting and admin audit log
-- [ ] Automated tests with Vitest and Playwright
+- [ ] End-to-end browser tests with Playwright
 
 Out of scope for the MVP: push notifications, itinerary planning, multiple origin countries and third-party OAuth.
 
