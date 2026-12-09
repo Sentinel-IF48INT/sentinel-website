@@ -8,6 +8,7 @@
 
 import {
   getEnrichedCountryAdvisory,
+  getGlobalCountryAdvisory,
   type VerificationSource,
 } from "./advisory-sync";
 import { getPool } from "./db";
@@ -17,6 +18,7 @@ import {
   findCatalogEntry,
   type CatalogDestinationEntry,
 } from "./destination-catalog";
+import { findGlobalCountry } from "./global-countries";
 import {
   Destination,
   EmergencyContact,
@@ -35,6 +37,7 @@ export interface DestinationProfileDTO {
   nameId: string;
   region: string;
   capital: string;
+  isCurated: boolean;
   riskLevel: RiskLevel;
   riskCategory: "LOW" | "ELEVATED" | "CRITICAL";
   lng: number;
@@ -122,6 +125,7 @@ function buildDTOFromEntities(
     nameId: catalogMeta.nameId,
     region: catalogMeta.region,
     capital: catalogMeta.capital,
+    isCurated: true,
     riskLevel: profile.riskLevel,
     riskCategory: dest.getRiskCategory(),
     lng: catalogMeta.lng,
@@ -214,14 +218,86 @@ export class DestinationController {
 
     const catalogMatch = findCatalogEntry(validation.normalized);
     if (!catalogMatch) {
+      const globalMatch = findGlobalCountry(validation.normalized);
+      if (!globalMatch) {
+        return {
+          ok: false,
+          status: 404,
+          code: "NOT_WHITELISTED",
+          dataSource,
+          query: validation.normalized,
+          profile: null,
+          error: "Destination country not found.",
+        };
+      }
+
+      const globalAdvisory = await getGlobalCountryAdvisory(globalMatch);
+      const alertSeverity: "INFO" | "WARNING" | "CRITICAL" =
+        globalAdvisory.riskLevel === 4
+          ? "CRITICAL"
+          : globalAdvisory.riskLevel >= 2
+            ? "WARNING"
+            : "INFO";
+      const summaryText =
+        globalAdvisory.summaryText ??
+        `Global travel safety feed for ${globalMatch.nameEn} (${globalMatch.nameId}). Verify entry requirements and register via Kemlu Peduli WNI before departure.`;
+
+      const globalProfile: DestinationProfileDTO = {
+        slug: globalMatch.slug,
+        iso2: globalMatch.iso2,
+        countryName: globalMatch.nameEn,
+        nameId: globalMatch.nameId,
+        region: globalMatch.region,
+        capital: globalMatch.capital,
+        isCurated: false,
+        riskLevel: globalAdvisory.riskLevel,
+        riskCategory: globalAdvisory.riskCategory,
+        lng: globalMatch.lng,
+        lat: globalMatch.lat,
+        imageUrl:
+          "https://images.unsplash.com/photo-1488646953014-85cb44e25828?auto=format&fit=crop&w=400&q=80",
+        lastUpdated: globalAdvisory.lastUpdated,
+        lastSyncedAt: globalAdvisory.lastSyncedAt,
+        feedStatus: globalAdvisory.feedStatus,
+        sources: globalAdvisory.sources,
+        summary: summaryText,
+        generalInfo: summaryText,
+        destination: {
+          countryId: 0,
+          countryName: globalMatch.nameEn,
+          isoAlpha3Code: globalMatch.iso3,
+          riskCategory: globalAdvisory.riskCategory,
+          generalInfo: summaryText,
+        },
+        activeAlerts: [
+          {
+            id: `${globalMatch.slug}-global-1`,
+            alertId: 1,
+            riskLevel: globalAdvisory.riskLevel,
+            severity: alertSeverity,
+            title:
+              globalAdvisory.liveTitle ??
+              `General Travel Advisory — ${globalMatch.nameEn}`,
+            date: globalAdvisory.lastUpdated,
+            detail: summaryText,
+          },
+        ],
+        embassy: {
+          missionName: `KBRI / Indonesian Mission (${globalMatch.region} — via Kemlu RI)`,
+          address: `Consult Kemlu Safe Travel / Peduli WNI for accredited KBRI serving ${globalMatch.nameEn}`,
+          hotline: "+62 812-9007-0027 (Kemlu WNI 24/7)",
+          localEmergency: "112 / 911",
+          email: "perlindungan.wni@kemlu.go.id",
+        },
+      };
+
       return {
-        ok: false,
-        status: 404,
-        code: "NOT_WHITELISTED",
+        ok: true,
+        status: 200,
+        code: "OK",
         dataSource,
         query: validation.normalized,
-        profile: null,
-        error: "Destination not found in the 15-country WNI whitelist.",
+        profile: globalProfile,
       };
     }
 

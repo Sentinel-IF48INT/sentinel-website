@@ -12,12 +12,22 @@ import {
   X,
 } from "lucide-react";
 
+import {
+  rankCountrySuggestions,
+  type SearchableCountryItem,
+} from "@/lib/global-countries";
+
 export interface WelcomeDestinationOption {
   id: string;
   iso: string;
   nameEn: string;
   nameId: string;
   riskLevel: 1 | 2 | 3 | 4;
+  capital?: string;
+  region?: string;
+  lng?: number;
+  lat?: number;
+  aliases?: string[];
 }
 
 interface WelcomeModalProps {
@@ -62,17 +72,21 @@ export default function WelcomeModal({
   const [riskGuideOpen, setRiskGuideOpen] = useState(false);
 
   const suggestions = useMemo(() => {
-    const q = destinationInput.trim().toLowerCase();
-    if (!q) return destinations.slice(0, 6);
-    return destinations
-      .filter(
-        (d) =>
-          d.nameEn.toLowerCase().includes(q) ||
-          d.nameId.toLowerCase().includes(q) ||
-          d.iso.toLowerCase().includes(q) ||
-          d.id.toLowerCase().includes(q),
-      )
-      .slice(0, 6);
+    const curatedItems: SearchableCountryItem[] = destinations.map((d) => ({
+      id: d.id,
+      iso: d.iso,
+      iso3: d.id.toUpperCase(),
+      nameEn: d.nameEn,
+      nameId: d.nameId,
+      capital: d.capital ?? "",
+      region: d.region ?? "",
+      lng: d.lng ?? 0,
+      lat: d.lat ?? 0,
+      riskLevel: d.riskLevel,
+      isCurated: true,
+      aliases: d.aliases ?? [],
+    }));
+    return rankCountrySuggestions(destinationInput, curatedItems, 8);
   }, [destinationInput, destinations]);
 
   if (!open) return null;
@@ -225,7 +239,7 @@ export default function WelcomeModal({
                 className="absolute left-0 right-0 top-full mt-1.5 z-20 rounded-2xl bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-xl p-1.5 max-h-48 overflow-y-auto"
               >
                 {suggestions.map((d) => {
-                  const badge = getRiskGlyph(d.riskLevel);
+                  const badge = d.riskLevel ? getRiskGlyph(d.riskLevel) : null;
                   return (
                     <button
                       key={d.id}
@@ -243,11 +257,17 @@ export default function WelcomeModal({
                           ({d.nameId})
                         </span>
                       </span>
-                      <span
-                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ${badge.classes}`}
-                      >
-                        {badge.glyph} L{d.riskLevel}
-                      </span>
+                      {badge && d.riskLevel ? (
+                        <span
+                          className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ${badge.classes}`}
+                        >
+                          {badge.glyph} L{d.riskLevel}
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 ring-1 ring-slate-200/80">
+                          Global Feed
+                        </span>
+                      )}
                     </button>
                   );
                 })}

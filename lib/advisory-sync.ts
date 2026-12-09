@@ -15,6 +15,7 @@ import {
   DESTINATION_CATALOG,
   type CatalogDestinationEntry,
 } from "./destination-catalog";
+import type { GlobalCountryEntry } from "./global-countries";
 import { RiskCategory, type RiskLevel } from "./models";
 
 export interface VerificationSource {
@@ -52,6 +53,7 @@ interface UkFcdoResponse {
 
 interface AdvisoryCacheState {
   overlays: Map<string, LiveCountryOverlay>;
+  stateDeptItems: StateDeptAdvisoryItem[];
   lastSyncedAt: string | null;
   fetchedAtMs: number;
   feedStatus: "live" | "cached" | "seed";
@@ -86,6 +88,7 @@ function getCache(): AdvisoryCacheState {
   if (!globalThis.__sentinelAdvisoryCache) {
     globalThis.__sentinelAdvisoryCache = {
       overlays: new Map(),
+      stateDeptItems: [],
       lastSyncedAt: null,
       fetchedAtMs: 0,
       feedStatus: "seed",
@@ -180,6 +183,7 @@ export async function syncAllAdvisories(force = false): Promise<{
 
     const data = (await res.json()) as unknown;
     const items: StateDeptAdvisoryItem[] = Array.isArray(data) ? data : [];
+    cache.stateDeptItems = items;
 
     for (const entry of DESTINATION_CATALOG) {
       const match = items.find((item) => matchesStateDeptEntry(item, entry));
@@ -373,5 +377,95 @@ export async function getEnrichedCountryAdvisory(
     lastSyncedAt: syncResult.lastSyncedAt,
     feedStatus: syncResult.feedStatus,
     sources: [...adminSources, ...mergedAutoSources],
+  };
+}
+
+function matchesGlobalStateDeptEntry(
+  item: StateDeptAdvisoryItem,
+  country: GlobalCountryEntry,
+): boolean {
+  const titleLower = (item.Title ?? "").toLowerCase();
+  const categories = (item.Category ?? []).map((c) => c.toLowerCase());
+  const nameLower = country.nameEn.toLowerCase();
+  return (
+    titleLower.startsWith(`${nameLower} `) ||
+    titleLower.includes(`${nameLower} -`) ||
+    categories.includes(country.iso2.toLowerCase()) ||
+    categories.includes(country.iso3.toLowerCase())
+  );
+}
+
+/**
+ * Dynamic advisory resolution for Tier 2 global countries outside the 15-country whitelist.
+ */
+export async function getGlobalCountryAdvisory(
+  country: GlobalCountryEntry,
+): Promise<{
+  riskLevel: RiskLevel;
+  riskCategory: RiskCategory;
+  lastUpdated: string;
+  lastSyncedAt: string | null;
+  feedStatus: "live" | "cached" | "seed";
+  sources: VerificationSource[];
+  liveTitle?: string;
+  summaryText?: string;
+}> {
+  const syncResult = await syncAllAdvisories(false);
+  const cache = getCache();
+  const nowIso = new Date().toISOString();
+
+  const match = cache.stateDeptItems.find((item) =>
+    matchesGlobalStateDeptEntry(item, country),
+  );
+  const parsedLevel: RiskLevel =
+    (match?.Title ? parseRiskLevelFromTitle(match.Title) : null) ?? 1;
+  const updatedIso = match?.Updated
+    ? new Date(match.Updated).toISOString()
+    : nowIso;
+
+  const ukSlug = country.nameEn.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const sources: VerificationSource[] = [];
+  if (match?.Link) {
+    sources.push({
+      id: `statedept-${country.slug}`,
+      name: "U.S. Department of State Travel Advisory",
+      url: match.Link,
+      origin: "AUTOMATED",
+      publishedAt: updatedIso,
+      fetchedAt: nowIso,
+    });
+  }
+  sources.push(
+    {
+      id: `kemlu-${country.slug}`,
+      name: "Kemlu RI — Peduli WNI Portal",
+      url: "https://peduliwni.kemlu.go.id/",
+      origin: "AUTOMATED",
+      publishedAt: updatedIso,
+      fetchedAt: nowIso,
+    },
+    {
+      id: `ukfcdo-base-${country.slug}`,
+      name: `UK FCDO Travel Advice (${country.nameEn})`,
+      url: `https://www.gov.uk/foreign-travel-advice/${ukSlug}`,
+      origin: "AUTOMATED",
+      publishedAt: updatedIso,
+      fetchedAt: nowIso,
+    },
+  );
+
+  const cleanSummary = match?.Summary
+    ? match.Summary.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 320)
+    : undefined;
+
+  return {
+    riskLevel: parsedLevel,
+    riskCategory: riskLevelToCategory(parsedLevel),
+    lastUpdated: updatedIso,
+    lastSyncedAt: syncResult.lastSyncedAt,
+    feedStatus: match ? syncResult.feedStatus : "seed",
+    sources,
+    liveTitle: match?.Title,
+    summaryText: cleanSummary,
   };
 }

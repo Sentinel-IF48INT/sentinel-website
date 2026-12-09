@@ -37,6 +37,11 @@ import WelcomeModal from "@/components/onboarding/welcome-modal";
 import type { VerificationSource } from "@/lib/advisory-sync";
 import { getRequiredDocumentsForCountry } from "@/lib/destination-catalog";
 import type { DestinationProfileDTO } from "@/lib/destination-service";
+import {
+  findGlobalCountry,
+  rankCountrySuggestions,
+  type SearchableCountryItem,
+} from "@/lib/global-countries";
 
 type RiskCategory = "LOW" | "ELEVATED" | "CRITICAL";
 
@@ -567,6 +572,7 @@ export default function SentinelMapPage() {
   const [countries, setCountries] = useState<Destination[]>(INITIAL_WHITELIST_DB);
   const [selectedId, setSelectedId] = useState<string>("aus");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [searchDropdownOpen, setSearchDropdownOpen] = useState<boolean>(false);
   const [invalidQuery, setInvalidQuery] = useState<string | null>(null);
   const [searching, setSearching] = useState<boolean>(false);
   const [searchSource, setSearchSource] = useState<string | null>(null);
@@ -816,9 +822,12 @@ export default function SentinelMapPage() {
         embassy: profile.embassy ?? baseCountry.embassy,
       };
 
-      setCountries((prev) =>
-        prev.map((c) => (c.id === matched.id ? matched : c))
-      );
+      setCountries((prev) => {
+        const exists = prev.some((c) => c.id === matched.id);
+        return exists
+          ? prev.map((c) => (c.id === matched.id ? matched : c))
+          : [...prev, matched];
+      });
       setSearchSource((data.dataSource as string) ?? "demo-seed");
       handleSelectCountry(matched);
     } catch {
@@ -836,8 +845,55 @@ export default function SentinelMapPage() {
         setSearchSource("local-fallback");
         handleSelectCountry(matched);
       } else {
-        setSearchSource(null);
-        setInvalidQuery(rawQueryInput);
+        const globalFallback = findGlobalCountry(raw);
+        if (globalFallback) {
+          const synthetic: Destination = {
+            ...countries[0],
+            id: globalFallback.slug,
+            iso: globalFallback.iso2,
+            nameEn: globalFallback.nameEn,
+            nameId: globalFallback.nameId,
+            aliases: globalFallback.aliases,
+            region: globalFallback.region,
+            capital: globalFallback.capital,
+            riskLevel: 1,
+            riskCategory: "LOW",
+            lng: globalFallback.lng,
+            lat: globalFallback.lat,
+            imageUrl:
+              "https://images.unsplash.com/photo-1488646953014-85cb44e25828?auto=format&fit=crop&w=400&q=80",
+            lastUpdated: new Date().toISOString().slice(0, 10),
+            feedStatus: "seed",
+            sources: [],
+            summary: `Global travel safety profile for ${globalFallback.nameEn} (${globalFallback.nameId}). Verify entry requirements and register via Kemlu Peduli WNI before departure.`,
+            alerts: [
+              {
+                id: `${globalFallback.slug}-offline-1`,
+                severity: "INFO",
+                title: `General Travel Advisory — ${globalFallback.nameEn}`,
+                date: new Date().toISOString().slice(0, 10),
+                detail: `Monitor local conditions and Kemlu Safe Travel updates for ${globalFallback.nameEn}.`,
+              },
+            ],
+            embassy: {
+              missionName: `KBRI / Indonesian Mission (${globalFallback.region} — via Kemlu RI)`,
+              address: `Consult Kemlu Safe Travel / Peduli WNI for accredited KBRI serving ${globalFallback.nameEn}`,
+              hotline: "+62 812-9007-0027 (Kemlu WNI 24/7)",
+              localEmergency: "112 / 911",
+              email: "perlindungan.wni@kemlu.go.id",
+            },
+          };
+          setCountries((prev) =>
+            prev.some((c) => c.id === synthetic.id)
+              ? prev
+              : [...prev, synthetic]
+          );
+          setSearchSource("local-fallback");
+          handleSelectCountry(synthetic);
+        } else {
+          setSearchSource(null);
+          setInvalidQuery(rawQueryInput);
+        }
       }
     } finally {
       if (requestId === searchRequestId.current) {
@@ -1196,6 +1252,11 @@ export default function SentinelMapPage() {
           nameEn: c.nameEn,
           nameId: c.nameId,
           riskLevel: c.riskLevel,
+          capital: c.capital,
+          region: c.region,
+          lng: c.lng,
+          lat: c.lat,
+          aliases: c.aliases,
         }))}
         onBegin={handleWelcomeBegin}
         onOpenAuth={handleWelcomeOpenAuth}
@@ -1303,10 +1364,10 @@ export default function SentinelMapPage() {
                   htmlFor="country-search"
                   className="block text-sm font-bold tracking-tight text-slate-900"
                 >
-                  Search Covered Destination
+                  Search Any Destination
                 </label>
                 <span className="text-xs text-slate-500">
-                  English, Bahasa Indonesia, or ISO Code
+                  Global index · 15 WNI-verified priority + all countries
                 </span>
               </div>
 
@@ -1316,11 +1377,73 @@ export default function SentinelMapPage() {
                   <input
                     id="country-search"
                     type="text"
+                    autoComplete="off"
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search country (e.g., Japan, Jepang, Prancis, Suriah, Australia)..."
+                    onFocus={() => setSearchDropdownOpen(true)}
+                    onBlur={() => {
+                      window.setTimeout(() => setSearchDropdownOpen(false), 150);
+                    }}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setSearchDropdownOpen(true);
+                    }}
+                    placeholder="Search any country (e.g., Japan, Germany, Korea Selatan, USA)..."
                     className="w-full rounded-2xl border border-white/80 bg-white/55 backdrop-blur-md pl-10 pr-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 transition focus:outline-none focus:bg-white/85 focus:border-[#00968A] focus:ring-4 focus:ring-teal-500/15"
                   />
+                  {searchDropdownOpen && searchQuery.trim().length > 0 && (() => {
+                    const curatedItems: SearchableCountryItem[] = countries.map((c) => ({
+                      id: c.id,
+                      iso: c.iso,
+                      iso3: c.id.toUpperCase(),
+                      nameEn: c.nameEn,
+                      nameId: c.nameId,
+                      capital: c.capital,
+                      region: c.region,
+                      lng: c.lng,
+                      lat: c.lat,
+                      riskLevel: c.riskLevel,
+                      isCurated: INITIAL_WHITELIST_DB.some((w) => w.id === c.id),
+                      aliases: c.aliases,
+                    }));
+                    const hits = rankCountrySuggestions(searchQuery, curatedItems, 8);
+                    if (hits.length === 0) return null;
+                    return (
+                      <div
+                        role="listbox"
+                        aria-label="Country search suggestions"
+                        className="absolute left-0 right-0 top-full mt-1.5 z-30 rounded-2xl bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-xl p-1.5 max-h-60 overflow-y-auto"
+                      >
+                        {hits.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              setSearchDropdownOpen(false);
+                              void runDestinationSearch(item.nameEn);
+                            }}
+                            className="w-full flex items-center justify-between rounded-xl px-3 py-2 text-left text-xs hover:bg-teal-50/70 transition-colors"
+                          >
+                            <span className="font-semibold text-slate-800">
+                              {item.nameEn}{" "}
+                              <span className="font-normal text-slate-400">
+                                ({item.nameId})
+                              </span>
+                            </span>
+                            {item.isCurated && item.riskLevel ? (
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 ring-1 ring-teal-600/20">
+                                Verified · L{item.riskLevel}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 ring-1 ring-slate-200/80">
+                                Global Feed
+                              </span>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
                 <div className="flex gap-2">
                   <button
