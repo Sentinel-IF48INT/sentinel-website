@@ -3,10 +3,11 @@
 import React, { useMemo, useState } from "react";
 import {
   ArrowRight,
+  BellRing,
   Compass,
-  Lock,
   MapPin,
-  ShieldCheck,
+  PhoneCall,
+  ShieldAlert,
   X,
 } from "lucide-react";
 
@@ -103,7 +104,7 @@ export default function WelcomeModal({
         </button>
 
         {/* Brand Header */}
-        <div className="flex flex-col items-center text-center mb-6">
+        <div className="flex flex-col items-center text-center mb-5">
           <div className="size-12 rounded-2xl bg-gradient-to-br from-[#00968A] to-[#021B43] text-white font-bold text-xl flex items-center justify-center shadow-md shadow-teal-800/20 ring-1 ring-inset ring-white/25 mb-3">
             S
           </div>
@@ -113,39 +114,47 @@ export default function WelcomeModal({
           >
             SENTINEL
           </h2>
-          <p className="mt-1.5 text-xs text-slate-500">
-            Geopolitical Travel Safety &amp; KBRI Advisory Platform
+          <p className="mt-1.5 text-xs text-slate-600 leading-relaxed max-w-sm">
+            Real-time travel safety &amp; KBRI consular guidance for Indonesian
+            travelers (WNI).
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Passport Country (Locked on Indonesia) */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label
-                htmlFor="welcome-passport"
-                className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
-              >
-                Your Passport Country
-              </label>
-              <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-[#00968A] ring-1 ring-teal-600/20">
-                <Lock className="size-2.5" /> Locked on Indonesia
-              </span>
-            </div>
-            <div className="relative">
-              <ShieldCheck className="size-4 text-[#00968A] pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                id="welcome-passport"
-                type="text"
-                readOnly
-                value="Indonesia — Warga Negara Indonesia (WNI)"
-                aria-readonly="true"
-                className="w-full rounded-2xl border border-slate-200/80 bg-slate-100/80 pl-10 pr-9 py-2.5 text-xs sm:text-sm font-medium text-slate-700 cursor-not-allowed focus:outline-none"
-              />
-              <Lock className="size-3.5 text-slate-400 pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
-            </div>
-          </div>
+        {/* 3-Item Value Proposition Summary */}
+        <ul
+          aria-label="What you get with SENTINEL"
+          className="mb-5 space-y-2 rounded-2xl bg-slate-50/90 p-3.5 ring-1 ring-slate-200/70 text-xs text-slate-700"
+        >
+          <li className="flex items-start gap-2.5">
+            <ShieldAlert className="size-4 text-[#00968A] shrink-0 mt-0.5" />
+            <span>
+              <strong className="font-semibold text-slate-900">
+                1. Destination Risk Level (L1–L4)
+              </strong>{" "}
+              — Instant clarity from normal precautions to do-not-travel alerts.
+            </span>
+          </li>
+          <li className="flex items-start gap-2.5">
+            <BellRing className="size-4 text-[#00968A] shrink-0 mt-0.5" />
+            <span>
+              <strong className="font-semibold text-slate-900">
+                2. Active Safety Bulletins &amp; WNI Entry Checklist
+              </strong>{" "}
+              — Live advisories and required travel documents.
+            </span>
+          </li>
+          <li className="flex items-start gap-2.5">
+            <PhoneCall className="size-4 text-[#00968A] shrink-0 mt-0.5" />
+            <span>
+              <strong className="font-semibold text-slate-900">
+                3. Nearest KBRI Embassy &amp; SOS Contacts
+              </strong>{" "}
+              — Direct consular hotlines and local emergency numbers.
+            </span>
+          </li>
+        </ul>
 
+        <form onSubmit={handleSubmit} className="space-y-4">
           {/* Destination Country Input + Quick Suggestions */}
           <div className="space-y-1.5 relative">
             <label
@@ -211,13 +220,16 @@ export default function WelcomeModal({
               </div>
             )}
 
-            {/* Quick-pick Popular Chips */}
-            <div className="flex flex-wrap gap-1.5 pt-1">
+            {/* Quick-pick Popular Chips (jump directly in) */}
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="text-[11px] text-slate-400 mr-0.5">
+                Quick jump:
+              </span>
               {["Japan", "France", "Turkey", "Syria"].map((quick) => (
                 <button
                   key={quick}
                   type="button"
-                  onClick={() => setDestinationInput(quick)}
+                  onClick={() => onBegin(quick)}
                   className="rounded-full bg-slate-100/80 hover:bg-teal-50 hover:text-[#00968A] px-2.5 py-0.5 text-[11px] font-medium text-slate-600 ring-1 ring-slate-200/70 transition-colors"
                 >
                   {quick}
@@ -226,8 +238,33 @@ export default function WelcomeModal({
             </div>
           </div>
 
-          {/* Bottom Action Bar: Log In | Register + Begin */}
-          <div className="pt-4 mt-2 border-t border-slate-200/70 flex items-center justify-between gap-3">
+          {/* Compact Risk Level Key (L1–L4) */}
+          <div className="rounded-2xl bg-slate-50/75 px-3 py-2 ring-1 ring-slate-200/60">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+              Risk Level Guide
+            </p>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-slate-600">
+              <span>
+                <strong className="font-mono text-emerald-700">L1</strong> Low —
+                normal precautions
+              </span>
+              <span>
+                <strong className="font-mono text-amber-700">L2</strong>{" "}
+                Elevated — extra caution
+              </span>
+              <span>
+                <strong className="font-mono text-amber-800">L3</strong>{" "}
+                Elevated — reconsider trip
+              </span>
+              <span>
+                <strong className="font-mono text-rose-700">L4</strong> Critical
+                — do not travel
+              </span>
+            </div>
+          </div>
+
+          {/* Bottom Action Bar: Log In | Register + Skip / Begin */}
+          <div className="pt-3 mt-1 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
               <button
                 id="welcome-signin-link"
@@ -248,15 +285,25 @@ export default function WelcomeModal({
               </button>
             </div>
 
-            <button
-              id="welcome-begin-btn"
-              type="submit"
-              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#00968A] to-teal-700 hover:brightness-105 active:scale-[0.99] text-white text-sm font-semibold px-6 py-2.5 shadow-sm shadow-teal-700/20 transition-all"
-            >
-              <Compass className="size-4" />
-              <span>Begin</span>
-              <ArrowRight className="size-4" />
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                id="welcome-skip-btn"
+                type="button"
+                onClick={onDismiss}
+                className="rounded-2xl px-3 py-2 text-xs font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
+              >
+                Skip to Map
+              </button>
+              <button
+                id="welcome-begin-btn"
+                type="submit"
+                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#00968A] to-teal-700 hover:brightness-105 active:scale-[0.99] text-white text-sm font-semibold px-5 py-2.5 shadow-sm shadow-teal-700/20 transition-all"
+              >
+                <Compass className="size-4" />
+                <span>Begin</span>
+                <ArrowRight className="size-4" />
+              </button>
+            </div>
           </div>
         </form>
       </div>

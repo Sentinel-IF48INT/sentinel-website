@@ -8,6 +8,7 @@ DROP VIEW IF EXISTS v_active_destination_advisories;
 DROP VIEW IF EXISTS v_whitelisted_destinations;
 DROP VIEW IF EXISTS v_user_profiles;
 
+DROP TABLE IF EXISTS PasswordResetToken;
 DROP TABLE IF EXISTS AdvisorySource;
 DROP TABLE IF EXISTS Watchlist;
 DROP TABLE IF EXISTS EmergencyContact;
@@ -77,6 +78,17 @@ CREATE TABLE AdvisorySource (
     published_at           TIMESTAMPTZ,
     updated_at             TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
+
+-- 7. PasswordResetToken (hashed single-use password reset tokens) ----------
+CREATE TABLE PasswordResetToken (
+    token_id   SERIAL       PRIMARY KEY,
+    token_hash VARCHAR(64)  NOT NULL UNIQUE,
+    user_id    INT          NOT NULL REFERENCES Users(user_id) ON DELETE CASCADE,
+    expires_at TIMESTAMPTZ  NOT NULL,
+    used_at    TIMESTAMPTZ,
+    created_at TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+CREATE INDEX idx_password_reset_token_user ON PasswordResetToken (user_id);
 
 -- View Security -- 
 
@@ -153,7 +165,7 @@ GRANT SELECT ON v_whitelisted_destinations, v_active_destination_advisories TO s
 -- Next.js application role (CRUD only, no DROP/TRUNCATE)
 GRANT SELECT ON v_user_profiles, v_whitelisted_destinations, v_active_destination_advisories TO sentinel_app;
 GRANT SELECT, INSERT, UPDATE ON Users TO sentinel_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON Watchlist, Destination, SafetyAlert, EmergencyContact, AdvisorySource TO sentinel_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON Watchlist, Destination, SafetyAlert, EmergencyContact, AdvisorySource, PasswordResetToken TO sentinel_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sentinel_app;
 REVOKE DELETE, TRUNCATE ON Users FROM sentinel_app;
 -- Administrator role

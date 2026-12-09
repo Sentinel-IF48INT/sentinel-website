@@ -36,6 +36,15 @@ export interface DemoSourceRecord {
   fetchedAt: string;
 }
 
+export interface DemoPasswordResetTokenRecord {
+  token_id: number;
+  token_hash: string;
+  user_id: number;
+  expires_at: string;
+  used_at: string | null;
+  created_at: string;
+}
+
 interface DemoStoreState {
   users: DemoUserRecord[];
   watchlists: Map<number, DemoWatchlistRecord[]>;
@@ -44,8 +53,10 @@ interface DemoStoreState {
     { riskLevel: RiskLevel; riskCategory: RiskCategory; updatedAt: string }
   >;
   customSources: Map<string, DemoSourceRecord[]>;
+  passwordResetTokens: DemoPasswordResetTokenRecord[];
   nextUserId: number;
   nextWatchlistId: number;
+  nextResetTokenId: number;
 }
 
 declare global {
@@ -108,8 +119,10 @@ function createInitialStore(): DemoStoreState {
     watchlists,
     riskOverrides: new Map(),
     customSources: new Map(),
+    passwordResetTokens: [],
     nextUserId: 3,
     nextWatchlistId: 4,
+    nextResetTokenId: 1,
   };
 }
 

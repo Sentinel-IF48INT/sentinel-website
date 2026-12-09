@@ -145,3 +145,28 @@ export function validateRegistrationInput(input: RegistrationInput): {
     },
   };
 }
+
+export function validatePasswordResetInput(
+  password: string,
+  confirmPassword: string,
+): {
+  valid: boolean;
+  errors: { password?: string; confirmPassword?: string };
+} {
+  const dummyInput: RegistrationInput = {
+    fullName: "Sentinel User",
+    username: "sentinel_user",
+    email: "user@example.com",
+    password,
+    confirmPassword,
+  };
+  const passwordError = validateRegistrationField("password", dummyInput);
+  const confirmError = validateRegistrationField("confirmPassword", dummyInput);
+  const errors: { password?: string; confirmPassword?: string } = {};
+  if (passwordError) errors.password = passwordError;
+  if (confirmError) errors.confirmPassword = confirmError;
+  return {
+    valid: Object.keys(errors).length === 0,
+    errors,
+  };
+}

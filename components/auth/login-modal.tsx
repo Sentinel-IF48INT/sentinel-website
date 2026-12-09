@@ -1,21 +1,20 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
   AlertCircle,
+  ArrowLeft,
   Check,
   CheckCircle2,
+  ChevronDown,
   Eye,
   EyeOff,
   Loader2,
-  LogIn,
-  ShieldCheck,
-  Sparkles,
-  UserPlus,
+  Mail,
   X,
 } from "lucide-react";
 import {
-  getPasswordRequirements,
   validateRegistrationField,
   validateRegistrationInput,
   type RegistrationField,
@@ -38,7 +37,7 @@ interface LoginModalProps {
   onSuccess: (user: SessionUser, dataSource: string) => void;
 }
 
-type AuthModalMode = "signin" | "register";
+type AuthModalMode = "signin" | "register" | "forgot";
 
 interface RegisteredAccountSummary {
   fullName: string;
@@ -51,17 +50,11 @@ interface RegisteredAccountSummary {
 const DEMO_ACCOUNTS = [
   {
     label: "Traveler",
-    badge: "WNI",
     email: "raka.pratama@email.com",
-    badgeClass:
-      "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20 group-hover:bg-emerald-100/80",
   },
   {
     label: "Administrator",
-    badge: "STAFF",
     email: "dimas.handoko@email.com",
-    badgeClass:
-      "bg-teal-50 text-teal-700 ring-1 ring-teal-600/20 group-hover:bg-teal-100/80",
   },
 ] as const;
 
@@ -82,23 +75,22 @@ const TEXT_REGISTER_FIELDS: ReadonlyArray<{
   type: "text" | "email";
   placeholder: string;
   autoComplete: string;
-  hint: string;
+  hint?: string;
 }> = [
   {
     field: "fullName",
     id: "register-full-name",
     label: "Full Name",
     type: "text",
-    placeholder: "Raka Pratama",
+    placeholder: "Enter full name",
     autoComplete: "name",
-    hint: "2-60 letters, spaces, apostrophes ('), periods (.), or hyphens (-).",
   },
   {
     field: "username",
     id: "register-username",
     label: "Username",
     type: "text",
-    placeholder: "raka_pratama",
+    placeholder: "Create username",
     autoComplete: "username",
     hint: "3-20 characters: letters, digits, and underscores only.",
   },
@@ -107,9 +99,8 @@ const TEXT_REGISTER_FIELDS: ReadonlyArray<{
     id: "register-email",
     label: "Email Address",
     type: "email",
-    placeholder: "raka.pratama@email.com",
+    placeholder: "Enter email address",
     autoComplete: "email",
-    hint: "Standard email address format (name@domain.com).",
   },
 ];
 
@@ -146,6 +137,7 @@ export default function LoginModal({
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [demoAccountsOpen, setDemoAccountsOpen] = useState(false);
 
   // Register state
   const [regInput, setRegInput] =
@@ -159,8 +151,16 @@ export default function LoginModal({
   const [registeredAccount, setRegisteredAccount] =
     useState<RegisteredAccountSummary | null>(null);
 
+  // Forgot password state
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotError, setForgotError] = useState<string | null>(null);
+  const [forgotMessage, setForgotMessage] = useState<string | null>(null);
+  const [demoResetUrl, setDemoResetUrl] = useState<string | null>(null);
+
   const emailRef = useRef<HTMLInputElement>(null);
   const fullNameRef = useRef<HTMLInputElement>(null);
+  const forgotEmailRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -177,6 +177,8 @@ export default function LoginModal({
     if (!open) return;
     if (mode === "signin") {
       emailRef.current?.focus();
+    } else if (mode === "forgot") {
+      forgotEmailRef.current?.focus();
     } else if (!registeredAccount) {
       fullNameRef.current?.focus();
     }
@@ -188,18 +190,59 @@ export default function LoginModal({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, mode, registeredAccount, onClose]);
 
-  const passwordRequirements = useMemo(
-    () => getPasswordRequirements(regInput.password),
-    [regInput.password],
-  );
-
   if (!open) return null;
 
   const switchMode = (nextMode: AuthModalMode) => {
     setMode(nextMode);
     setError(null);
+    setForgotError(null);
     if (nextMode === "signin") {
       setRegisteredAccount(null);
+    }
+    if (nextMode === "forgot") {
+      setForgotMessage(null);
+      setDemoResetUrl(null);
+      if (email.trim() && !forgotEmail) {
+        setForgotEmail(email.trim());
+      }
+    }
+  };
+
+  const handleForgotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setForgotError(null);
+    setForgotMessage(null);
+    setDemoResetUrl(null);
+
+    const trimmed = forgotEmail.trim();
+    if (!trimmed) {
+      setForgotError("Please enter your email address.");
+      return;
+    }
+
+    setForgotLoading(true);
+    try {
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: trimmed }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setForgotError(data.error ?? "Unable to process your request.");
+        return;
+      }
+      setForgotMessage(
+        data.message ??
+          "If an account with that email exists, we've sent a password reset link.",
+      );
+      if (typeof data.demoResetUrl === "string") {
+        setDemoResetUrl(data.demoResetUrl);
+      }
+    } catch {
+      setForgotError("Network error. Please check your connection.");
+    } finally {
+      setForgotLoading(false);
     }
   };
 
@@ -244,6 +287,24 @@ export default function LoginModal({
     setError(null);
   };
 
+  const getVisibleRegisterError = (
+    field: RegistrationField,
+    input: RegistrationInput,
+  ): string | undefined => {
+    if (field === "email") {
+      return input.email.trim().length > 0
+        ? validateRegistrationField("email", input)
+        : undefined;
+    }
+    if (field === "confirmPassword") {
+      return input.confirmPassword.length > 0 &&
+        input.confirmPassword !== input.password
+        ? "Passwords do not match."
+        : undefined;
+    }
+    return undefined;
+  };
+
   const updateRegField = (field: RegistrationField, value: string) => {
     const nextInput: RegistrationInput = {
       ...regInput,
@@ -256,7 +317,7 @@ export default function LoginModal({
 
     const nextErrors: RegistrationFieldErrors = {
       ...regErrors,
-      [field]: validateRegistrationField(field, nextInput),
+      [field]: getVisibleRegisterError(field, nextInput),
     };
 
     // Keep Confirm Password mismatch feedback synchronized whenever Password changes.
@@ -265,7 +326,7 @@ export default function LoginModal({
       (nextTouched.confirmPassword || nextInput.confirmPassword.length > 0)
     ) {
       nextTouched.confirmPassword = true;
-      nextErrors.confirmPassword = validateRegistrationField(
+      nextErrors.confirmPassword = getVisibleRegisterError(
         "confirmPassword",
         nextInput,
       );
@@ -281,7 +342,7 @@ export default function LoginModal({
     setRegTouched((prev) => ({ ...prev, [field]: true }));
     setRegErrors((prev) => ({
       ...prev,
-      [field]: validateRegistrationField(field, regInput),
+      [field]: getVisibleRegisterError(field, regInput),
     }));
   };
 
@@ -472,29 +533,22 @@ export default function LoginModal({
         </div>
 
         {/* Modern Header */}
-        <div className="flex items-start gap-3.5 mb-6">
-          <div className="bg-teal-50 text-teal-700 ring-1 ring-teal-600/20 p-2.5 rounded-xl shadow-2xs shrink-0">
-            {mode === "signin" ? (
-              <ShieldCheck className="size-6" />
-            ) : (
-              <UserPlus className="size-6" />
-            )}
-          </div>
-          <div>
-            <h2
-              id="login-title"
-              className="text-xl font-bold tracking-tight text-slate-900"
-            >
-              {mode === "signin"
-                ? "Log in to Sentinel"
-                : "Create Sentinel Account"}
-            </h2>
-            <p className="text-sm text-slate-500 mt-0.5">
-              {mode === "signin"
-                ? "Access your WNI travel watchlist and diplomatic safety alerts."
-                : "Register a WNI traveler profile with real-time defensive validation."}
+        <div className="text-center mb-6">
+          <h2
+            id="login-title"
+            className="text-xl font-bold tracking-tight text-slate-900"
+          >
+            {mode === "signin"
+              ? "Log In"
+              : mode === "forgot"
+                ? "Reset your password"
+                : "Create Account"}
+          </h2>
+          {mode === "forgot" && (
+            <p className="text-sm text-slate-500 mt-1">
+              Enter your account email and we will send you a password reset link.
             </p>
-          </div>
+          )}
         </div>
 
         {mode === "signin" ? (
@@ -525,18 +579,28 @@ export default function LoginModal({
                 autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@email.com"
+                placeholder="Enter email address"
                 className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:outline-none focus:bg-white focus:border-teal-600 focus:ring-4 focus:ring-teal-500/15"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label
-                htmlFor="login-password"
-                className="block text-xs font-semibold uppercase tracking-wider text-slate-600"
-              >
-                Password
-              </label>
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="login-password"
+                  className="block text-xs font-semibold uppercase tracking-wider text-slate-600"
+                >
+                  Password
+                </label>
+                <button
+                  id="login-forgot-password-btn"
+                  type="button"
+                  onClick={() => switchMode("forgot")}
+                  className="text-xs font-semibold text-teal-700 hover:text-teal-800 hover:underline transition-colors"
+                >
+                  Forgot password?
+                </button>
+              </div>
               <div className="relative">
                 <input
                   id="login-password"
@@ -544,7 +608,7 @@ export default function LoginModal({
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••••••"
+                  placeholder="Enter password"
                   className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 pr-10 text-sm text-slate-900 placeholder:text-slate-400 transition focus:outline-none focus:bg-white focus:border-teal-600 focus:ring-4 focus:ring-teal-500/15"
                 />
                 <button
@@ -569,50 +633,141 @@ export default function LoginModal({
               disabled={loading}
               className="w-full rounded-xl bg-teal-600 hover:bg-teal-700 active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-semibold py-2.5 px-4 shadow-sm transition-all inline-flex items-center justify-center gap-2 mt-1"
             >
-              {loading ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <LogIn className="size-4" />
-              )}
+              {loading && <Loader2 className="size-4 animate-spin" />}
               {loading ? "Verifying credentials…" : "Log In"}
             </button>
 
-            {/* Quick-Fill Demo Account Cards */}
-            <div className="pt-5 mt-5 border-t border-slate-100">
-              <div className="flex items-center justify-between mb-2.5">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  <Sparkles className="size-3.5 text-teal-600" /> Quick-Fill Demo Accounts
-                </span>
-                <code className="font-mono text-[11px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
-                  {DEMO_PASSWORD}
-                </code>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {DEMO_ACCOUNTS.map((acc) => (
-                  <button
-                    key={acc.email}
-                    id={`login-demo-${acc.label.toLowerCase()}`}
-                    type="button"
-                    onClick={() => fillDemo(acc.email)}
-                    className="text-left rounded-xl border border-slate-200/80 bg-slate-50/70 hover:bg-teal-50/50 hover:border-teal-300 p-3 transition group"
-                  >
-                    <div className="flex items-center justify-between gap-1.5 mb-1">
-                      <span className="text-xs font-semibold text-slate-900 group-hover:text-teal-900">
-                        {acc.label}
-                      </span>
-                      <span
-                        className={`text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded-md ${acc.badgeClass}`}
+            {/* Collapsible Demo Accounts */}
+            <div className="pt-4 mt-4 border-t border-slate-100">
+              <button
+                id="login-demo-toggle"
+                type="button"
+                aria-expanded={demoAccountsOpen}
+                aria-controls="login-demo-panel"
+                onClick={() => setDemoAccountsOpen((v) => !v)}
+                className="w-full flex items-center justify-center gap-1 text-xs font-medium text-teal-700/75 hover:text-teal-800 py-1 transition-colors"
+              >
+                <span>demo accounts</span>
+                <ChevronDown
+                  className={`size-4 transition-transform duration-150 ${
+                    demoAccountsOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+
+              {demoAccountsOpen && (
+                <div id="login-demo-panel" className="mt-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {DEMO_ACCOUNTS.map((acc) => (
+                      <button
+                        key={acc.email}
+                        id={`login-demo-${acc.label.toLowerCase()}`}
+                        type="button"
+                        onClick={() => fillDemo(acc.email)}
+                        className="text-left rounded-xl border border-slate-200/80 bg-slate-50/70 hover:bg-teal-50/50 hover:border-teal-300 p-3 transition group"
                       >
-                        {acc.badge}
-                      </span>
-                    </div>
-                    <span className="block text-[11px] text-slate-500 group-hover:text-slate-700 truncate">
-                      {acc.email}
-                    </span>
-                  </button>
-                ))}
+                        <span className="block text-xs font-semibold text-slate-900 group-hover:text-teal-900 mb-1">
+                          {acc.label}
+                        </span>
+                        <span className="block text-[11px] text-slate-500 group-hover:text-slate-700 truncate">
+                          {acc.email}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </form>
+        ) : mode === "forgot" ? (
+          /* Forgot Password Form */
+          <form onSubmit={handleForgotSubmit} className="space-y-4" noValidate>
+            {forgotError && (
+              <div
+                id="forgot-error"
+                role="alert"
+                className="flex items-start gap-2.5 text-xs font-medium bg-rose-50 text-rose-900 border border-rose-200 px-3.5 py-3 rounded-xl"
+              >
+                <AlertCircle className="size-4 mt-0.5 text-rose-600 shrink-0" />
+                <span>{forgotError}</span>
+              </div>
+            )}
+
+            {forgotMessage && (
+              <div
+                id="forgot-confirmation"
+                role="status"
+                className="space-y-2.5 text-xs bg-emerald-50/80 text-emerald-950 border border-emerald-200 px-3.5 py-3 rounded-xl"
+              >
+                <div className="flex items-start gap-2.5">
+                  <CheckCircle2 className="size-4 mt-0.5 text-emerald-700 shrink-0" />
+                  <p className="font-medium leading-relaxed">{forgotMessage}</p>
+                </div>
+                {demoResetUrl && (
+                  <div
+                    id="forgot-demo-preview"
+                    className="rounded-lg bg-white/90 border border-emerald-200/90 p-2.5 space-y-1"
+                  >
+                    <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-teal-700">
+                      [DEMO] Reset link preview (no SMTP configured)
+                    </p>
+                    <Link
+                      href={demoResetUrl}
+                      onClick={onClose}
+                      className="block font-mono text-[11px] text-teal-700 hover:text-teal-900 underline break-all"
+                    >
+                      {demoResetUrl}
+                    </Link>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="forgot-email"
+                className="block text-xs font-semibold uppercase tracking-wider text-slate-600"
+              >
+                Account Email Address
+              </label>
+              <div className="relative">
+                <Mail className="size-4 text-slate-400 pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  ref={forgotEmailRef}
+                  id="forgot-email"
+                  type="email"
+                  autoComplete="email"
+                  value={forgotEmail}
+                  onChange={(e) => setForgotEmail(e.target.value)}
+                  placeholder="name@email.com"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/50 pl-10 pr-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:outline-none focus:bg-white focus:border-teal-600 focus:ring-4 focus:ring-teal-500/15"
+                />
               </div>
             </div>
+
+            <button
+              id="forgot-submit-btn"
+              type="submit"
+              disabled={forgotLoading}
+              className="w-full rounded-xl bg-teal-600 hover:bg-teal-700 active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-semibold py-2.5 px-4 shadow-sm transition-all inline-flex items-center justify-center gap-2"
+            >
+              {forgotLoading ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Mail className="size-4" />
+              )}
+              {forgotLoading ? "Sending reset link…" : "Send Reset Link"}
+            </button>
+
+            <button
+              id="forgot-back-to-login-btn"
+              type="button"
+              onClick={() => switchMode("signin")}
+              className="w-full rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold py-2.5 px-4 transition inline-flex items-center justify-center gap-1.5"
+            >
+              <ArrowLeft className="size-3.5" />
+              Back to Log In
+            </button>
           </form>
         ) : registeredAccount ? (
           /* Registration Confirmation State */
@@ -670,7 +825,6 @@ export default function LoginModal({
                 onClick={handleActivateRegisteredSession}
                 className="w-full rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold py-2.5 px-4 shadow-sm transition inline-flex items-center justify-center gap-2"
               >
-                <LogIn className="size-4" />
                 Continue as {registeredAccount.fullName}
               </button>
               <div className="grid grid-cols-2 gap-2">
@@ -706,25 +860,16 @@ export default function LoginModal({
               ({ field, id, label, type, placeholder, autoComplete, hint }) => {
                 const touched = Boolean(regTouched[field]);
                 const fieldError = touched ? regErrors[field] : undefined;
-                const isValid =
-                  touched && !fieldError && regInput[field].trim().length > 0;
                 const errorId = `${id}-error`;
 
                 return (
                   <div key={field}>
-                    <div className="flex items-center justify-between mb-1">
-                      <label
-                        htmlFor={id}
-                        className="block text-xs font-semibold uppercase tracking-wider text-slate-600"
-                      >
-                        {label}
-                      </label>
-                      {isValid && (
-                        <span className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-emerald-700">
-                          <Check className="size-3" /> Valid
-                        </span>
-                      )}
-                    </div>
+                    <label
+                      htmlFor={id}
+                      className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1"
+                    >
+                      {label}
+                    </label>
                     <input
                       ref={field === "fullName" ? fullNameRef : undefined}
                       id={id}
@@ -738,7 +883,7 @@ export default function LoginModal({
                       aria-describedby={fieldError ? errorId : undefined}
                       className={getFieldInputClasses(
                         Boolean(fieldError),
-                        isValid,
+                        false,
                       )}
                     />
                     {renderFieldFeedback(field, errorId, hint)}
@@ -772,7 +917,7 @@ export default function LoginModal({
                   value={regInput.password}
                   onChange={(e) => updateRegField("password", e.target.value)}
                   onBlur={() => blurRegField("password")}
-                  placeholder="Min 8 chars, mixed case, digit & symbol"
+                  placeholder="Enter password"
                   aria-invalid={Boolean(
                     regTouched.password && regErrors.password,
                   )}
@@ -808,27 +953,6 @@ export default function LoginModal({
                 </button>
               </div>
               {renderFieldFeedback("password", "register-password-error")}
-
-              {/* Live Password Requirement Pills (IMK Error Prevention) */}
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {passwordRequirements.map((req) => (
-                  <span
-                    key={req.id}
-                    className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-medium ring-1 transition-colors ${
-                      req.met
-                        ? "bg-emerald-50 text-emerald-700 ring-emerald-600/20"
-                        : "bg-slate-50 text-slate-500 ring-slate-200"
-                    }`}
-                  >
-                    {req.met ? (
-                      <Check className="size-2.5" />
-                    ) : (
-                      <span className="size-1.5 rounded-full bg-slate-300" />
-                    )}
-                    {req.label}
-                  </span>
-                ))}
-              </div>
             </div>
 
             {/* Confirm Password Input */}
@@ -906,10 +1030,9 @@ export default function LoginModal({
             <button
               id="register-submit-btn"
               type="submit"
-              className="w-full rounded-xl bg-teal-600 hover:bg-teal-700 active:scale-[0.99] text-white text-sm font-semibold py-2.5 px-4 shadow-sm transition-all inline-flex items-center justify-center gap-2 mt-1"
+              className="w-full rounded-xl bg-teal-600 hover:bg-teal-700 active:scale-[0.99] text-white text-sm font-semibold py-2.5 px-4 shadow-sm transition-all inline-flex items-center justify-center mt-1"
             >
-              <UserPlus className="size-4" />
-              Create Traveler Account
+              Register
             </button>
           </form>
         )}

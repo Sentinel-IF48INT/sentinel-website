@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   getPasswordRequirements,
+  validatePasswordResetInput,
   validateRegistrationField,
   validateRegistrationInput,
   type RegistrationInput,
@@ -52,5 +53,16 @@ describe("Registration RegExp Validators (lib/form-validators.ts)", () => {
     expect(
       validateRegistrationField("username", { ...VALID_INPUT, username: "bad user!" }),
     ).toBeDefined();
+  });
+
+  it("validates password reset input and confirmPassword match", () => {
+    const valid = validatePasswordResetInput("NewSentinel@2026", "NewSentinel@2026");
+    expect(valid.valid).toBe(true);
+    expect(valid.errors).toEqual({});
+
+    const invalid = validatePasswordResetInput("weak", "different");
+    expect(invalid.valid).toBe(false);
+    expect(invalid.errors.password).toBeDefined();
+    expect(invalid.errors.confirmPassword).toBeDefined();
   });
 });

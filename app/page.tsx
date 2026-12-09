@@ -29,6 +29,7 @@ import {
   Clock,
   Plus,
   Trash2,
+  Info,
 } from "lucide-react";
 import LoginModal, { type SessionUser } from "@/components/auth/login-modal";
 import DocumentChecklist from "@/components/destination/document-checklist";
@@ -580,6 +581,8 @@ export default function SentinelMapPage() {
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState<string>("");
   const [riskFilter, setRiskFilter] = useState<"ALL" | RiskCategory>("ALL");
+  const [riskGuideOpen, setRiskGuideOpen] = useState<boolean>(false);
+  const [mapRiskGuideOpen, setMapRiskGuideOpen] = useState<boolean>(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [syncingFeeds, setSyncingFeeds] = useState<boolean>(false);
   const [newSourceName, setNewSourceName] = useState<string>("");
@@ -601,6 +604,20 @@ export default function SentinelMapPage() {
 
   const activeCountry = countries.find((c) => c.id === selectedId) ?? countries[0];
 
+  // Open Log In modal immediately when returning from password reset (?auth=signin)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("auth") === "signin") {
+      window.sessionStorage.setItem("sentinel_welcome_seen", "1");
+      queueMicrotask(() => {
+        setWelcomeOpen(false);
+        setLoginMode("signin");
+        setLoginOpen(true);
+      });
+    }
+  }, []);
+
   // Restore HttpOnly session, live advisory feeds, and persisted admin overrides on mount
   useEffect(() => {
     let active = true;
@@ -616,11 +633,15 @@ export default function SentinelMapPage() {
           const meData = await meRes.json();
           if (meData.authenticated && meData.user) {
             setSessionUser(meData.user as SessionUser);
-          } else if (
-            typeof window !== "undefined" &&
-            !window.sessionStorage.getItem("sentinel_welcome_seen")
-          ) {
-            setWelcomeOpen(true);
+          } else if (typeof window !== "undefined") {
+            const params = new URLSearchParams(window.location.search);
+            if (params.get("auth") === "signin") {
+              window.sessionStorage.setItem("sentinel_welcome_seen", "1");
+              setLoginMode("signin");
+              setLoginOpen(true);
+            } else if (!window.sessionStorage.getItem("sentinel_welcome_seen")) {
+              setWelcomeOpen(true);
+            }
           }
         } else if (
           typeof window !== "undefined" &&
@@ -850,14 +871,10 @@ export default function SentinelMapPage() {
     setLoginOpen(true);
   };
 
-  const handleLoginSuccess = (user: SessionUser, dataSource: string) => {
+  const handleLoginSuccess = (user: SessionUser) => {
     setSessionUser(user);
     setLoginOpen(false);
-    setLoginNotice(
-      `Signed in as ${user.fullName} (${user.role}) — verified via ${
-        dataSource === "postgresql" ? "PostgreSQL Users table" : "demo seed (no DATABASE_URL)"
-      }.`
-    );
+    setLoginNotice(`Signed in as ${user.fullName}.`);
     window.setTimeout(() => setLoginNotice(null), 5000);
   };
 
@@ -1125,9 +1142,9 @@ export default function SentinelMapPage() {
                 </span>
               </div>
               <p className="text-xs text-slate-500">
-                Geopolitical Travel Safety &amp; Threat Advisory Platform •{" "}
+                Geopolitical Travel Safety &amp; KBRI Advisories •{" "}
                 <span className="font-medium text-slate-700">
-                  Origin Locked: WNI (Indonesia)
+                  For Indonesian Travelers (WNI)
                 </span>
               </p>
             </div>
@@ -1286,7 +1303,7 @@ export default function SentinelMapPage() {
                   htmlFor="country-search"
                   className="block text-sm font-bold tracking-tight text-slate-900"
                 >
-                  Search Whitelisted Destination (UC-1)
+                  Search Covered Destination
                 </label>
                 <span className="text-xs text-slate-500">
                   English, Bahasa Indonesia, or ISO Code
@@ -1362,7 +1379,63 @@ export default function SentinelMapPage() {
                     {tab.label}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  aria-expanded={riskGuideOpen}
+                  aria-controls="search-risk-guide"
+                  onClick={() => setRiskGuideOpen((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:text-[#00968A] hover:bg-teal-50/70 ring-1 ring-slate-200/80 transition-colors"
+                >
+                  <Info className="size-3" />
+                  Risk Level Guide
+                </button>
               </div>
+
+              {riskGuideOpen && (
+                <div
+                  id="search-risk-guide"
+                  role="region"
+                  aria-label="Risk Level Guide"
+                  className="rounded-2xl bg-white/85 backdrop-blur-md p-3.5 ring-1 ring-slate-200/80 text-xs text-slate-700 grid grid-cols-1 sm:grid-cols-2 gap-2"
+                >
+                  <div className="flex items-start gap-2">
+                    <span className="font-mono text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-md ring-1 ring-emerald-600/20 shrink-0">
+                      ● L1
+                    </span>
+                    <span>
+                      <strong className="text-slate-900">Low Risk</strong> —
+                      Exercise normal precautions.
+                    </span>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <span className="font-mono text-[11px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded-md ring-1 ring-amber-600/20 shrink-0">
+                      ▲ L2
+                    </span>
+                    <span>
+                      <strong className="text-slate-900">Elevated</strong> —
+                      Exercise increased caution.
+                    </span>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <span className="font-mono text-[11px] font-semibold text-amber-800 bg-amber-100/80 px-1.5 py-0.5 rounded-md ring-1 ring-amber-600/25 shrink-0">
+                      ▲ L3
+                    </span>
+                    <span>
+                      <strong className="text-slate-900">Elevated</strong> —
+                      Reconsider non-essential travel.
+                    </span>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <span className="font-mono text-[11px] font-semibold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded-md ring-1 ring-rose-600/20 shrink-0">
+                      ◆ L4
+                    </span>
+                    <span>
+                      <strong className="text-slate-900">Critical</strong> — Do
+                      not travel; keep KBRI SOS ready.
+                    </span>
+                  </div>
+                </div>
+              )}
 
               {/* Quick-Select Country Chips */}
               <div className="flex flex-wrap gap-1.5 pt-1">
@@ -1398,14 +1471,12 @@ export default function SentinelMapPage() {
                 className="text-xs text-slate-500 min-h-4"
               >
                 {searching
-                  ? "Searching whitelisted destinations…"
-                  : searchSource === "postgresql"
-                    ? "Safety profile loaded from PostgreSQL via GET /api/destinations."
-                    : searchSource === "demo-seed"
-                      ? "Safety profile loaded from the demo seed (no DATABASE_URL) via GET /api/destinations."
-                      : searchSource === "local-fallback"
-                        ? "API unreachable — showing bundled local whitelist data."
-                        : ""}
+                  ? "Checking safety profile…"
+                  : searchSource === "postgresql" || searchSource === "demo-seed"
+                    ? `Showing latest safety profile for ${activeCountry.nameEn}.`
+                    : searchSource === "local-fallback"
+                      ? "Showing offline safety profile."
+                      : ""}
               </p>
             </form>
           </section>
@@ -1416,7 +1487,6 @@ export default function SentinelMapPage() {
               <div className="flex items-center justify-between mb-3">
                 <h2 className="text-sm font-bold tracking-tight text-slate-900 flex items-center gap-2">
                   <Bookmark className="size-4 text-[#00968A]" /> Saved Watchlist
-                  (UC-8)
                 </h2>
                 <span className="font-mono text-xs font-semibold bg-white/85 text-slate-700 px-2.5 py-0.5 rounded-full ring-1 ring-slate-200/80">
                   {canUseWatchlist ? watchlist.length : 0} Saved
@@ -1426,7 +1496,7 @@ export default function SentinelMapPage() {
                 <div className="text-xs text-slate-700 bg-white/40 backdrop-blur-md border border-dashed border-slate-300/80 rounded-2xl p-4 space-y-2.5">
                   <p className="leading-relaxed">
                     {sessionUser
-                      ? "The Saved Watchlist (UC-8) is a Traveler feature. Administrators manage destination advisories instead."
+                      ? "The Saved Watchlist is a Traveler feature. Administrators manage destination advisories instead."
                       : "Log in as a Traveler to bookmark destinations and track real-time KBRI safety alerts."}
                   </p>
                   {!sessionUser && (
@@ -1529,13 +1599,13 @@ export default function SentinelMapPage() {
           </section>
         </div>
 
-        {/* UC-7: Interactive Regional Risk Map */}
+        {/* Interactive Regional Risk Map */}
         <section id="map-section" className="sentinel-no-print sentinel-glass rounded-3xl p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 flex items-center gap-2">
                 <Globe className="size-5 text-[#00968A]" /> Interactive Regional
-                Risk Map (UC-7 — MapLibre GL)
+                Risk Map
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 Hover over any marker to preview destination imagery or click to
@@ -1567,8 +1637,52 @@ export default function SentinelMapPage() {
                 <span className="font-mono text-[11px] font-semibold">L4</span>
                 Critical
               </span>
+              <button
+                type="button"
+                aria-expanded={mapRiskGuideOpen}
+                aria-controls="map-risk-guide"
+                onClick={() => setMapRiskGuideOpen((v) => !v)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/80 text-slate-600 hover:text-[#00968A] ring-1 ring-slate-200/80 transition-colors"
+              >
+                <Info className="size-3.5" />
+                <span>What do L1–L4 mean?</span>
+              </button>
             </div>
           </div>
+
+          {mapRiskGuideOpen && (
+            <div
+              id="map-risk-guide"
+              role="region"
+              aria-label="Map Risk Level Guide"
+              className="rounded-2xl bg-white/85 backdrop-blur-md p-3.5 ring-1 ring-slate-200/80 text-xs text-slate-700 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"
+            >
+              <div>
+                <span className="font-mono font-semibold text-emerald-700">
+                  ● L1 — Low Risk:
+                </span>{" "}
+                Normal precautions; standard travel awareness applies.
+              </div>
+              <div>
+                <span className="font-mono font-semibold text-amber-700">
+                  ▲ L2 — Elevated:
+                </span>{" "}
+                Increased caution; monitor local updates and KBRI notices.
+              </div>
+              <div>
+                <span className="font-mono font-semibold text-amber-800">
+                  ▲ L3 — Elevated:
+                </span>{" "}
+                Reconsider travel; avoid non-essential trips to affected areas.
+              </div>
+              <div>
+                <span className="font-mono font-semibold text-rose-700">
+                  ◆ L4 — Critical:
+                </span>{" "}
+                Do not travel; keep KBRI SOS contacts ready.
+              </div>
+            </div>
+          )}
 
           <div className="relative h-[450px] w-full rounded-2xl overflow-hidden ring-1 ring-slate-900/10 shadow-lg">
             {/* Floating Glass Telemetry Overlay */}
@@ -1644,23 +1758,50 @@ export default function SentinelMapPage() {
           </div>
         </section>
 
-        {/* Conditional Result Flow: Alternative Flow vs Normal Flow */}
+        {/* Destination Search Results */}
         {invalidQuery ? (
-          <section className="sentinel-glass rounded-3xl p-6 ring-1 ring-amber-400/70 border-l-4 border-l-amber-500 space-y-2.5">
-            <span className="inline-block text-xs font-semibold uppercase tracking-wider bg-amber-50 text-amber-900 ring-1 ring-amber-500/30 px-2.5 py-1 rounded-lg">
-              Alternative Flow • No Results Found
-            </span>
-            <h3 className="text-xl font-bold tracking-tight text-slate-900">
-              Destination Not Found in 15-Country WNI Whitelist
-            </h3>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              Your query{" "}
-              <code className="font-mono text-xs bg-slate-100 text-slate-800 px-2 py-0.5 rounded-md ring-1 ring-slate-200">
-                {invalidQuery}
-              </code>{" "}
-              is outside the 15 benchmark countries. Please select one of the
-              whitelisted destinations above to inspect its safety profile.
-            </p>
+          <section className="sentinel-glass rounded-3xl p-6 ring-1 ring-amber-400/70 border-l-4 border-l-amber-500 space-y-4">
+            <div className="space-y-1.5">
+              <h3 className="text-xl font-bold tracking-tight text-slate-900">
+                We couldn&apos;t find &ldquo;{invalidQuery}&rdquo; in our covered
+                destinations
+              </h3>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                SENTINEL currently provides verified KBRI advisories for{" "}
+                {countries.length} priority destinations for Indonesian
+                travelers. Try resetting your search or pick one of the covered
+                countries below.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery("");
+                  setInvalidQuery(null);
+                  setSearchSource(null);
+                  setRiskFilter("ALL");
+                  handleSelectCountry(countries[0]);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#021B43] hover:bg-[#032863] text-white text-xs font-semibold px-3.5 py-2 transition-colors"
+              >
+                <RotateCcw className="size-3.5" /> Reset Search
+              </button>
+              {countries.slice(0, 5).map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery(c.nameEn);
+                    setSearchSource(null);
+                    handleSelectCountry(c);
+                  }}
+                  className="rounded-xl bg-white/85 hover:bg-teal-50 hover:text-[#00968A] text-slate-700 ring-1 ring-slate-200/80 text-xs font-medium px-3 py-2 transition-colors"
+                >
+                  {c.nameEn}
+                </button>
+              ))}
+            </div>
           </section>
         ) : (
           <section className="space-y-6">
@@ -1755,7 +1896,7 @@ export default function SentinelMapPage() {
               <div className="lg:col-span-2 sentinel-glass rounded-3xl p-6 space-y-4">
                 <div className="flex items-center justify-between border-b border-slate-200/60 pb-3">
                   <h4 className="text-base font-bold tracking-tight text-slate-900">
-                    Active Safety Bulletins (UC-2)
+                    Active Safety Bulletins
                   </h4>
                   <span className="font-mono text-xs text-slate-500">
                     {activeCountry.alerts.length} Active Advisory

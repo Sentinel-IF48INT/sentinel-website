@@ -4,10 +4,13 @@
  * Flow:  validate input → parameterized SQL on `Users` → User.fromRow()
  *        → user.verifyPassword() → return PublicUserProfile.
  */
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { getPool } from "./db";
 import { getDemoStore } from "./demo-store";
-import { validateRegistrationInput } from "./form-validators";
+import {
+  validatePasswordResetInput,
+  validateRegistrationInput,
+} from "./form-validators";
 import { User, UserRole, type PublicUserProfile } from "./models";
 
 export type LoginDataSource = "postgresql" | "demo-seed";
@@ -185,5 +188,228 @@ export class AuthService {
     store.users.push(newRow);
     const user = User.fromRow(newRow);
     return { ok: true, user: user.toPublicProfile(), dataSource: "demo-seed" };
+  }
+
+  /** Hashes a raw password-reset token with SHA-256 before persistence/lookup. */
+  public static hashResetToken(rawToken: string): string {
+    return createHash("sha256").update(rawToken).digest("hex");
+  }
+
+  /**
+   * Generates a single-use password reset token, stores its SHA-256 hash,
+   * and returns an enumeration-safe 200 response.
+   * When no SMTP is configured, includes `demoResetUrl` in local/demo mode.
+   */
+  public static async requestPasswordReset(rawEmail: unknown): Promise<
+    | {
+        ok: true;
+        message: string;
+        dataSource: LoginDataSource;
+        demoResetUrl?: string;
+      }
+    | { ok: false; status: 400 | 503; error: string }
+  > {
+    const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
+    if (!email || email.length > 254 || !EMAIL_PATTERN.test(email)) {
+      return {
+        ok: false,
+        status: 400,
+        error: "Please enter a valid email address.",
+      };
+    }
+
+    const safeMessage =
+      "If an account with that email exists, we've sent a password reset link.";
+    const smtpConfigured = Boolean(process.env.SMTP_HOST?.trim());
+    const allowDemoPreview =
+      !smtpConfigured && process.env.NODE_ENV !== "production";
+
+    const rawToken = randomBytes(32).toString("hex");
+    const tokenHash = AuthService.hashResetToken(rawToken);
+    const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+
+    const pool = getPool();
+    if (pool) {
+      try {
+        const userRes = await pool.query<{ user_id: number }>(
+          `SELECT user_id FROM Users WHERE LOWER(email) = LOWER($1) LIMIT 1;`,
+          [email],
+        );
+        const userRow = userRes.rows[0];
+        if (!userRow) {
+          return { ok: true, message: safeMessage, dataSource: "postgresql" };
+        }
+
+        await pool.query(
+          `INSERT INTO PasswordResetToken (token_hash, user_id, expires_at)
+           VALUES ($1, $2, $3);`,
+          [tokenHash, userRow.user_id, expiresAt.toISOString()],
+        );
+
+        return {
+          ok: true,
+          message: safeMessage,
+          dataSource: "postgresql",
+          ...(allowDemoPreview
+            ? { demoResetUrl: `/reset-password?token=${rawToken}` }
+            : {}),
+        };
+      } catch (err) {
+        console.error("[AuthService] requestPasswordReset PostgreSQL failed:", err);
+        return {
+          ok: false,
+          status: 503,
+          error: "Password reset service unavailable. Please try again later.",
+        };
+      }
+    }
+
+    const store = getDemoStore();
+    const demoUser = store.users.find(
+      (u) => u.email.toLowerCase() === email.toLowerCase(),
+    );
+    if (!demoUser) {
+      return { ok: true, message: safeMessage, dataSource: "demo-seed" };
+    }
+
+    store.passwordResetTokens.push({
+      token_id: store.nextResetTokenId++,
+      token_hash: tokenHash,
+      user_id: demoUser.user_id,
+      expires_at: expiresAt.toISOString(),
+      used_at: null,
+      created_at: new Date().toISOString(),
+    });
+
+    return {
+      ok: true,
+      message: safeMessage,
+      dataSource: "demo-seed",
+      ...(allowDemoPreview
+        ? { demoResetUrl: `/reset-password?token=${rawToken}` }
+        : {}),
+    };
+  }
+
+  /**
+   * Validates a password reset token (hash, expiry, unused) and updates the
+   * user's password via User.hashPassword(), then marks the token used.
+   */
+  public static async resetPassword(rawInput: {
+    token?: unknown;
+    password?: unknown;
+    confirmPassword?: unknown;
+  }): Promise<
+    | { ok: true; message: string; dataSource: LoginDataSource }
+    | { ok: false; status: 400 | 503; error: string }
+  > {
+    const token = typeof rawInput.token === "string" ? rawInput.token.trim() : "";
+    const password =
+      typeof rawInput.password === "string" ? rawInput.password : "";
+    const confirmPassword =
+      typeof rawInput.confirmPassword === "string"
+        ? rawInput.confirmPassword
+        : password;
+
+    if (!token) {
+      return {
+        ok: false,
+        status: 400,
+        error: "Password reset token is required.",
+      };
+    }
+
+    const validation = validatePasswordResetInput(password, confirmPassword);
+    if (!validation.valid) {
+      const firstError =
+        validation.errors.password ??
+        validation.errors.confirmPassword ??
+        "Invalid password.";
+      return { ok: false, status: 400, error: firstError };
+    }
+
+    const tokenHash = AuthService.hashResetToken(token);
+    const newPasswordHash = User.hashPassword(
+      password,
+      randomBytes(16).toString("hex"),
+    );
+    const invalidTokenError =
+      "This password reset link is invalid or has expired. Please request a new one.";
+
+    const pool = getPool();
+    if (pool) {
+      try {
+        const tokenRes = await pool.query<{
+          token_id: number;
+          user_id: number;
+          expires_at: string;
+          used_at: string | null;
+        }>(
+          `SELECT token_id, user_id, expires_at, used_at
+           FROM   PasswordResetToken
+           WHERE  token_hash = $1
+           LIMIT  1;`,
+          [tokenHash],
+        );
+        const record = tokenRes.rows[0];
+        if (
+          !record ||
+          record.used_at !== null ||
+          new Date(record.expires_at).getTime() <= Date.now()
+        ) {
+          return { ok: false, status: 400, error: invalidTokenError };
+        }
+
+        await pool.query(
+          `UPDATE Users SET password_hash = $1 WHERE user_id = $2;`,
+          [newPasswordHash, record.user_id],
+        );
+        await pool.query(
+          `UPDATE PasswordResetToken SET used_at = NOW() WHERE token_id = $1;`,
+          [record.token_id],
+        );
+
+        return {
+          ok: true,
+          message:
+            "Your password has been updated. You can now log in with your new password.",
+          dataSource: "postgresql",
+        };
+      } catch (err) {
+        console.error("[AuthService] resetPassword PostgreSQL failed:", err);
+        return {
+          ok: false,
+          status: 503,
+          error: "Password reset service unavailable. Please try again later.",
+        };
+      }
+    }
+
+    const store = getDemoStore();
+    const record = store.passwordResetTokens.find(
+      (t) => t.token_hash === tokenHash,
+    );
+    if (
+      !record ||
+      record.used_at !== null ||
+      new Date(record.expires_at).getTime() <= Date.now()
+    ) {
+      return { ok: false, status: 400, error: invalidTokenError };
+    }
+
+    const demoUser = store.users.find((u) => u.user_id === record.user_id);
+    if (!demoUser) {
+      return { ok: false, status: 400, error: invalidTokenError };
+    }
+
+    demoUser.password_hash = newPasswordHash;
+    record.used_at = new Date().toISOString();
+
+    return {
+      ok: true,
+      message:
+        "Your password has been updated. You can now log in with your new password.",
+      dataSource: "demo-seed",
+    };
   }
 }
