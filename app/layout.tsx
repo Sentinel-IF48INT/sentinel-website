@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Comfortaa } from "next/font/google";
+import { LanguageProvider } from "@/components/i18n/language-provider";
 import "./globals.css";
 
 const comfortaa = Comfortaa({
@@ -28,7 +29,7 @@ export default function RootLayout({
       <body
         className={`${comfortaa.className} min-h-full flex flex-col bg-slate-50 text-slate-900 antialiased`}
       >
-        {children}
+        <LanguageProvider>{children}</LanguageProvider>
       </body>
     </html>
   );

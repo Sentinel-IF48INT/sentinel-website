@@ -14,6 +14,7 @@ import {
   Mail,
   X,
 } from "lucide-react";
+import { useLanguage } from "@/components/i18n/language-provider";
 import {
   validateRegistrationField,
   validateRegistrationInput,
@@ -129,6 +130,8 @@ export default function LoginModal({
   onClose,
   onSuccess,
 }: LoginModalProps) {
+  const { lang, t } = useLanguage();
+  const isId = lang === "id";
   const [mode, setMode] = useState<AuthModalMode>(initialMode);
 
   // Sign In state
@@ -514,7 +517,7 @@ export default function LoginModal({
                 : "text-slate-500 hover:text-slate-800"
             }`}
           >
-            Log In
+            {t.auth.logIn}
           </button>
           <button
             id="auth-tab-register"
@@ -528,7 +531,7 @@ export default function LoginModal({
                 : "text-slate-500 hover:text-slate-800"
             }`}
           >
-            Register
+            {t.auth.register}
           </button>
         </div>
 
@@ -539,14 +542,14 @@ export default function LoginModal({
             className="text-xl font-bold tracking-tight text-slate-900"
           >
             {mode === "signin"
-              ? "Log In"
+              ? t.auth.logIn
               : mode === "forgot"
-                ? "Reset your password"
-                : "Create Account"}
+                ? t.auth.forgotTitle
+                : t.auth.submitRegister}
           </h2>
           {mode === "forgot" && (
             <p className="text-sm text-slate-500 mt-1">
-              Enter your account email and we will send you a password reset link.
+              {t.auth.forgotSubtitle}
             </p>
           )}
         </div>
@@ -570,7 +573,7 @@ export default function LoginModal({
                 htmlFor="login-email"
                 className="block text-xs font-semibold uppercase tracking-wider text-slate-600"
               >
-                Email Address
+                {t.auth.emailLabel}
               </label>
               <input
                 ref={emailRef}
@@ -579,7 +582,7 @@ export default function LoginModal({
                 autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="Enter email address"
+                placeholder={isId ? "Masukkan alamat email" : "Enter email address"}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:outline-none focus:bg-white focus:border-teal-600 focus:ring-4 focus:ring-teal-500/15"
               />
             </div>
@@ -590,7 +593,7 @@ export default function LoginModal({
                   htmlFor="login-password"
                   className="block text-xs font-semibold uppercase tracking-wider text-slate-600"
                 >
-                  Password
+                  {t.auth.passwordLabel}
                 </label>
                 <button
                   id="login-forgot-password-btn"
@@ -598,7 +601,7 @@ export default function LoginModal({
                   onClick={() => switchMode("forgot")}
                   className="text-xs font-semibold text-teal-700 hover:text-teal-800 hover:underline transition-colors"
                 >
-                  Forgot password?
+                  {t.auth.forgotPasswordLink}
                 </button>
               </div>
               <div className="relative">
@@ -608,7 +611,7 @@ export default function LoginModal({
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter password"
+                  placeholder={isId ? "Masukkan kata sandi" : "Enter password"}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 pr-10 text-sm text-slate-900 placeholder:text-slate-400 transition focus:outline-none focus:bg-white focus:border-teal-600 focus:ring-4 focus:ring-teal-500/15"
                 />
                 <button
@@ -634,7 +637,7 @@ export default function LoginModal({
               className="w-full rounded-xl bg-teal-600 hover:bg-teal-700 active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-semibold py-2.5 px-4 shadow-sm transition-all inline-flex items-center justify-center gap-2 mt-1"
             >
               {loading && <Loader2 className="size-4 animate-spin" />}
-              {loading ? "Verifying credentials…" : "Log In"}
+              {loading ? t.auth.submitting : t.auth.logIn}
             </button>
 
             {/* Collapsible Demo Accounts */}
@@ -647,7 +650,7 @@ export default function LoginModal({
                 onClick={() => setDemoAccountsOpen((v) => !v)}
                 className="w-full flex items-center justify-center gap-1 text-xs font-medium text-teal-700/75 hover:text-teal-800 py-1 transition-colors"
               >
-                <span>demo accounts</span>
+                <span>{isId ? "akun demo" : "demo accounts"}</span>
                 <ChevronDown
                   className={`size-4 transition-transform duration-150 ${
                     demoAccountsOpen ? "rotate-180" : ""
@@ -728,7 +731,7 @@ export default function LoginModal({
                 htmlFor="forgot-email"
                 className="block text-xs font-semibold uppercase tracking-wider text-slate-600"
               >
-                Account Email Address
+                {t.auth.emailLabel}
               </label>
               <div className="relative">
                 <Mail className="size-4 text-slate-400 pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -756,7 +759,7 @@ export default function LoginModal({
               ) : (
                 <Mail className="size-4" />
               )}
-              {forgotLoading ? "Sending reset link…" : "Send Reset Link"}
+              {forgotLoading ? t.auth.submitting : t.auth.submitForgot}
             </button>
 
             <button
@@ -766,7 +769,7 @@ export default function LoginModal({
               className="w-full rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold py-2.5 px-4 transition inline-flex items-center justify-center gap-1.5"
             >
               <ArrowLeft className="size-3.5" />
-              Back to Log In
+              {t.auth.backToSignIn}
             </button>
           </form>
         ) : registeredAccount ? (

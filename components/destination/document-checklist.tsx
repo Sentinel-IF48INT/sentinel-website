@@ -9,7 +9,12 @@ import {
   RotateCcw,
   ShieldAlert,
 } from "lucide-react";
+import { useLanguage } from "@/components/i18n/language-provider";
 import type { RequiredDocumentItem } from "@/lib/destination-catalog";
+import {
+  localizeDocumentItemId,
+  localizeEmbassyId,
+} from "@/lib/i18n-destinations";
 
 interface EmbassySummary {
   missionName: string;
@@ -71,6 +76,23 @@ export function DocumentChecklist({
   documents,
   embassy,
 }: DocumentChecklistProps) {
+  const { lang } = useLanguage();
+  const isId = lang === "id";
+  const displayCountryName = isId && countryNameId ? countryNameId : countryName;
+  const localizedDocuments = useMemo(
+    () =>
+      isId
+        ? documents.map((doc) => localizeDocumentItemId(doc, riskLevel))
+        : documents,
+    [documents, isId, riskLevel],
+  );
+  const localizedEmbassy = useMemo(
+    () =>
+      embassy && isId
+        ? localizeEmbassyId(embassy, displayCountryName)
+        : embassy,
+    [embassy, isId, displayCountryName],
+  );
   const [pdfNotice, setPdfNotice] = useState<string>("");
   const [generatedDate, setGeneratedDate] = useState<string>("");
   const storageKey = `sentinel_checklist_${countryIsoOrId.toLowerCase()}`;
@@ -189,14 +211,29 @@ export function DocumentChecklist({
     });
   };
 
-  const riskSummaryLabel =
-    riskLevel === 1
+  const riskSummaryLabel = isId
+    ? riskLevel === 1
+      ? "● Tingkat 1 — Risiko Rendah (Kewaspadaan Normal)"
+      : riskLevel === 2
+        ? "▲ Tingkat 2 — Risiko Waspada (Tingkatkan Kehati-hatian)"
+        : riskLevel === 3
+          ? "▲ Tingkat 3 — Risiko Tinggi (Pertimbangkan Ulang Perjalanan)"
+          : "◆ Tingkat 4 — Risiko Kritis (Jangan Bepergian)"
+    : riskLevel === 1
       ? "● Level 1 — Low Risk (Exercise Normal Precautions)"
       : riskLevel === 2
         ? "▲ Level 2 — Elevated Risk (Exercise Increased Caution)"
         : riskLevel === 3
           ? "▲ Level 3 — Elevated Risk (Reconsider Travel)"
           : "◆ Level 4 — Critical Risk (Do Not Travel)";
+
+  const categoryLabel = (cat: RequiredDocumentItem["category"]) => {
+    if (!isId) return cat;
+    if (cat === "Identity") return "Identitas";
+    if (cat === "Visa & Permit") return "Visa & Izin";
+    if (cat === "Health & Insurance") return "Kesehatan & Asuransi";
+    return "Diplomatik & Perjalanan";
+  };
 
   return (
     <div id="checklist-section" className="sentinel-glass rounded-3xl p-6 sm:p-7">
@@ -209,15 +246,18 @@ export function DocumentChecklist({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="font-sans text-base font-bold tracking-tight text-slate-900">
-                Required Documents (WNI Entry Checklist)
+                {isId
+                  ? "Dokumen Wajib (Daftar Periksa Masuk WNI)"
+                  : "Required Documents (WNI Entry Checklist)"}
               </h3>
               <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-slate-600">
-                {countryName}
+                {displayCountryName}
               </span>
             </div>
             <p className="mt-1 text-xs leading-relaxed text-slate-500">
-              Pre-departure readiness checklist for Indonesian Passport (WNI)
-              holders. Progress saves automatically in your browser.
+              {isId
+                ? "Daftar periksa kesiapan sebelum keberangkatan bagi pemegang Paspor RI (WNI). Progres tersimpan otomatis di browser Anda."
+                : "Pre-departure readiness checklist for Indonesian Passport (WNI) holders. Progress saves automatically in your browser."}
             </p>
           </div>
         </div>
@@ -231,7 +271,7 @@ export function DocumentChecklist({
             }`}
           >
             <FileCheck2 className="h-3.5 w-3.5" />
-            {readyCount} / {totalCount} Ready
+            {readyCount} / {totalCount} {isId ? "Siap" : "Ready"}
           </span>
 
           <span
@@ -248,11 +288,15 @@ export function DocumentChecklist({
             id="checklist-save-pdf-btn"
             type="button"
             onClick={handleSaveAsPdf}
-            aria-label={`Save ${countryName} required documents checklist as PDF`}
+            aria-label={
+              isId
+                ? `Simpan daftar periksa dokumen ${displayCountryName} sebagai PDF`
+                : `Save ${countryName} required documents checklist as PDF`
+            }
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#021B43] px-3 py-1 text-xs font-semibold text-white shadow-xs transition hover:bg-[#032863] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00968A] focus-visible:ring-offset-2"
           >
             <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
-            Save as PDF
+            {isId ? "Simpan PDF" : "Save as PDF"}
           </button>
 
           <button
@@ -262,7 +306,7 @@ export function DocumentChecklist({
             className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-200 transition hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00968A] disabled:cursor-not-allowed disabled:opacity-45"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            Reset
+            {isId ? "Atur Ulang" : "Reset"}
           </button>
         </div>
       </div>
@@ -290,13 +334,13 @@ export function DocumentChecklist({
       {/* Checklist Rows */}
       {documents.length === 0 ? (
         <p className="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-xs text-slate-500 ring-1 ring-slate-200/70">
-          No specific entry document checklist is configured for this
-          destination yet. Always verify requirements with Kemlu RI and the
-          destination embassy prior to departure.
+          {isId
+            ? "Belum ada daftar periksa dokumen khusus untuk destinasi ini. Selalu verifikasi persyaratan dengan Kemlu RI dan kedutaan tujuan sebelum berangkat."
+            : "No specific entry document checklist is configured for this destination yet. Always verify requirements with Kemlu RI and the destination embassy prior to departure."}
         </p>
       ) : (
         <div className="mt-5 grid gap-2.5">
-          {documents.map((doc) => {
+          {localizedDocuments.map((doc) => {
             const isChecked = checkedSet.has(doc.id);
             const isCriticalLaporDiri =
               riskLevel === 4 &&
@@ -347,23 +391,23 @@ export function DocumentChecklist({
                         CATEGORY_STYLES[doc.category]
                       }`}
                     >
-                      {doc.category}
+                      {categoryLabel(doc.category)}
                     </span>
 
                     {doc.mandatory ? (
                       <span className="inline-flex items-center rounded-md bg-slate-900/5 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-slate-600">
-                        Mandatory
+                        {isId ? "Wajib" : "Mandatory"}
                       </span>
                     ) : (
                       <span className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-500">
-                        Advisory
+                        {isId ? "Disarankan" : "Advisory"}
                       </span>
                     )}
 
                     {isCriticalLaporDiri && (
                       <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-rose-700 ring-1 ring-rose-600/20">
                         <ShieldAlert className="h-3 w-3" />
-                        CRITICAL PROTOCOL
+                        {isId ? "PROTOKOL KRITIS" : "CRITICAL PROTOCOL"}
                       </span>
                     )}
                   </div>
@@ -449,7 +493,7 @@ export function DocumentChecklist({
               </tr>
             </thead>
             <tbody>
-              {documents.map((doc) => {
+              {localizedDocuments.map((doc) => {
                 const isChecked = checkedSet.has(doc.id);
                 return (
                   <tr
@@ -457,7 +501,13 @@ export function DocumentChecklist({
                     className="border-b border-slate-200 break-inside-avoid align-top"
                   >
                     <td className="py-2.5 px-2.5 font-semibold">
-                      {isChecked ? "[✓] Ready" : "[ ] Pending"}
+                      {isChecked
+                        ? isId
+                          ? "[✓] Siap"
+                          : "[✓] Ready"
+                        : isId
+                          ? "[ ] Belum"
+                          : "[ ] Pending"}
                     </td>
                     <td className="py-2.5 px-2.5">
                       <p className="font-bold text-slate-900">{doc.label}</p>
@@ -468,10 +518,16 @@ export function DocumentChecklist({
                       )}
                     </td>
                     <td className="py-2.5 px-2.5 text-slate-700">
-                      {doc.category}
+                      {categoryLabel(doc.category)}
                     </td>
                     <td className="py-2.5 px-2.5 font-semibold text-slate-800">
-                      {doc.mandatory ? "Mandatory" : "Advisory"}
+                      {doc.mandatory
+                        ? isId
+                          ? "Wajib"
+                          : "Mandatory"
+                        : isId
+                          ? "Disarankan"
+                          : "Advisory"}
                     </td>
                   </tr>
                 );
@@ -480,19 +536,22 @@ export function DocumentChecklist({
           </table>
         </section>
 
-        {embassy && (
+        {localizedEmbassy && (
           <section className="rounded-lg border border-slate-300 p-4 text-xs space-y-1 break-inside-avoid">
             <h3 className="font-bold uppercase tracking-wider text-[#021B43]">
-              Accredited Indonesian Diplomatic Mission (KBRI)
+              {isId
+                ? "Perwakilan Diplomatik RI Terakreditasi (KBRI)"
+                : "Accredited Indonesian Diplomatic Mission (KBRI)"}
             </h3>
-            <p className="font-semibold text-slate-900">{embassy.missionName}</p>
-            <p className="text-slate-700">{embassy.address}</p>
+            <p className="font-semibold text-slate-900">{localizedEmbassy.missionName}</p>
+            <p className="text-slate-700">{localizedEmbassy.address}</p>
             <p className="text-slate-800">
-              <strong>Hotline:</strong> {embassy.hotline} •{" "}
-              <strong>Local Emergency:</strong> {embassy.localEmergency}
+              <strong>Hotline:</strong> {localizedEmbassy.hotline} •{" "}
+              <strong>{isId ? "Darurat Lokal" : "Local Emergency"}:</strong>{" "}
+              {localizedEmbassy.localEmergency}
             </p>
             <p className="text-slate-700">
-              <strong>Email:</strong> {embassy.email}
+              <strong>Email:</strong> {localizedEmbassy.email}
             </p>
           </section>
         )}

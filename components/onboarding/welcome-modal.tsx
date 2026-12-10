@@ -1,17 +1,20 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   BellRing,
-  Compass,
   HelpCircle,
   MapPin,
   PhoneCall,
   ShieldAlert,
-  X,
 } from "lucide-react";
 
+import {
+  LanguageToggle,
+  useLanguage,
+} from "@/components/i18n/language-provider";
+import { SentinelRadarLogo } from "@/components/ui/sentinel-radar-logo";
 import {
   rankCountrySuggestions,
   type SearchableCountryItem,
@@ -67,6 +70,7 @@ export default function WelcomeModal({
   onOpenAuth,
   onDismiss,
 }: WelcomeModalProps) {
+  const { lang, t } = useLanguage();
   const [destinationInput, setDestinationInput] = useState("");
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [riskGuideOpen, setRiskGuideOpen] = useState(false);
@@ -89,6 +93,17 @@ export default function WelcomeModal({
     return rankCountrySuggestions(destinationInput, curatedItems, 8);
   }, [destinationInput, destinations]);
 
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onDismiss();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open, onDismiss]);
+
   if (!open) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -99,120 +114,96 @@ export default function WelcomeModal({
   return (
     <div
       id="welcome-gate-backdrop"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#021B43]/35 backdrop-blur-md p-4 animate-in fade-in duration-200 font-sans"
+      className="fixed inset-0 z-50 flex flex-col justify-between overflow-y-auto bg-[#ece7dc] text-[#021B43] animate-in fade-in duration-300 font-sans"
       role="presentation"
     >
+      {/* Subtle atmospheric radial glow over the frosted platform */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 overflow-hidden"
+      >
+        <div className="absolute -top-24 left-1/4 h-[420px] w-[520px] rounded-full bg-[#00968A]/14 blur-3xl" />
+        <div className="absolute bottom-0 right-1/5 h-[360px] w-[460px] rounded-full bg-[#021B43]/10 blur-3xl" />
+      </div>
+
+      {/* Architectural dashed alignment guides spanning the full screen */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 overflow-hidden"
+      >
+        {/* Horizontal structural guide lines */}
+        <div className="absolute inset-x-0 top-[14%] border-t border-dashed border-[#021B43]/15" />
+        <div className="absolute inset-x-0 top-[34%] hidden sm:block border-t border-dashed border-[#021B43]/15" />
+        <div className="absolute inset-x-0 top-[54%] hidden sm:block border-t border-dashed border-[#021B43]/18" />
+        <div className="absolute inset-x-0 bottom-[14%] border-t border-dashed border-[#021B43]/15" />
+
+        {/* Vertical structural guide lines */}
+        <div className="absolute inset-y-0 left-[12%] hidden md:block border-l border-dashed border-[#021B43]/12" />
+        <div className="absolute inset-y-0 left-[32%] hidden lg:block border-l border-dashed border-[#021B43]/14" />
+        <div className="absolute inset-y-0 left-1/2 border-l border-dashed border-[#021B43]/10" />
+        <div className="absolute inset-y-0 right-[32%] hidden lg:block border-l border-dashed border-[#021B43]/14" />
+        <div className="absolute inset-y-0 right-[12%] hidden md:block border-l border-dashed border-[#021B43]/12" />
+      </div>
+
+      {/* Top Utility Bar */}
+      <div className="relative z-10 flex items-center justify-end gap-4 px-6 py-5 sm:px-10 sm:py-6">
+        <LanguageToggle />
+        <div className="flex items-center gap-2 text-xs font-semibold text-[#021B43]/80">
+          <button
+            id="welcome-signin-link"
+            type="button"
+            onClick={() => onOpenAuth("signin")}
+            className="hover:text-[#00968A] transition-colors"
+          >
+            {t.auth.logIn}
+          </button>
+          <span className="text-[#021B43]/25 select-none">|</span>
+          <button
+            id="welcome-register-link"
+            type="button"
+            onClick={() => onOpenAuth("register")}
+            className="hover:text-[#00968A] transition-colors"
+          >
+            {t.auth.register}
+          </button>
+        </div>
+      </div>
+
+      {/* Center Full-Screen Hero & Destination Search */}
       <div
         id="welcome-gate-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="welcome-title"
-        className="relative w-full max-w-md rounded-3xl bg-white/90 backdrop-blur-2xl border border-white/80 shadow-[0_24px_64px_-12px_rgba(2,27,67,0.28)] ring-1 ring-slate-900/5 p-7 sm:p-8 animate-in zoom-in-95 duration-200"
+        className="relative z-10 mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center px-6 py-8 sm:px-10 animate-in zoom-in-95 duration-300"
       >
-        <button
-          id="welcome-close-btn"
-          type="button"
-          onClick={onDismiss}
-          aria-label="Skip welcome setup"
-          className="absolute right-5 top-5 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
-        >
-          <X className="size-4" />
-        </button>
-
-        {/* Brand Header */}
-        <div className="flex flex-col items-center text-center mb-5">
-          <div className="flex items-center justify-center gap-3">
-            <div className="size-10 rounded-xl bg-gradient-to-br from-[#00968A] to-[#021B43] text-white font-bold text-lg flex items-center justify-center shadow-md shadow-teal-800/20 ring-1 ring-inset ring-white/25 shrink-0">
-              S
-            </div>
-            <h2
+        {/* Hero Brand Lockup */}
+        <div className="flex flex-col items-center text-center mb-8 sm:mb-10">
+          <div className="flex items-center justify-center gap-4 sm:gap-6">
+            <SentinelRadarLogo />
+            <h1
               id="welcome-title"
-              className="text-2xl font-bold tracking-[0.26em] text-[#021B43]"
+              className="text-4xl sm:text-6xl font-bold tracking-[0.22em] text-[#021B43] select-none"
             >
               SENTINEL
-            </h2>
+            </h1>
           </div>
-          <p className="mt-2 text-xs text-slate-600 leading-relaxed max-w-sm">
-            Geopolitical Travel Safety for Indonesian Passport Holders
+          <p className="mt-4 text-xs sm:text-sm font-medium text-[#021B43]/70 tracking-wide max-w-2xl">
+            {t.brandSubtitle}
           </p>
         </div>
 
-        {/* 3-Item Value Proposition Summary */}
-        <ul
-          aria-label="What you get with SENTINEL"
-          className="mb-5 space-y-2.5 rounded-2xl bg-slate-50/90 px-4 py-3.5 ring-1 ring-slate-200/70 text-xs font-medium text-slate-700"
-        >
-          <li className="flex items-center gap-2.5">
-            <ShieldAlert className="size-4 text-[#00968A] shrink-0" />
-            <span>View destination safety levels (L1–L4)</span>
-            <div
-              className="relative inline-flex items-center"
-              onMouseEnter={() => setRiskGuideOpen(true)}
-              onMouseLeave={() => setRiskGuideOpen(false)}
-            >
-              <button
-                id="welcome-risk-guide-btn"
-                type="button"
-                onClick={() => setRiskGuideOpen((prev) => !prev)}
-                onFocus={() => setRiskGuideOpen(true)}
-                onBlur={() => setRiskGuideOpen(false)}
-                aria-label="View risk level guide"
-                aria-expanded={riskGuideOpen}
-                className="inline-flex items-center justify-center rounded-full text-slate-400 hover:text-[#00968A] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00968A] transition-colors"
-              >
-                <HelpCircle className="size-3.5" />
-              </button>
-              {riskGuideOpen && (
-                <div
-                  role="tooltip"
-                  className="absolute right-0 top-full mt-2 z-30 w-60 rounded-2xl bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-xl p-3 text-left"
-                >
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-                    Risk Level Guide
-                  </p>
-                  <div className="space-y-1 text-[11px] font-normal text-slate-600">
-                    <div>
-                      <strong className="font-mono text-emerald-700">L1</strong>{" "}
-                      Low — normal precautions
-                    </div>
-                    <div>
-                      <strong className="font-mono text-amber-700">L2</strong>{" "}
-                      Elevated — extra caution
-                    </div>
-                    <div>
-                      <strong className="font-mono text-amber-800">L3</strong>{" "}
-                      Elevated — reconsider trip
-                    </div>
-                    <div>
-                      <strong className="font-mono text-rose-700">L4</strong>{" "}
-                      Critical — do not travel
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          </li>
-          <li className="flex items-center gap-2.5">
-            <BellRing className="size-4 text-[#00968A] shrink-0" />
-            <span>Get safety bulletins &amp; entry checklist</span>
-          </li>
-          <li className="flex items-center gap-2.5">
-            <PhoneCall className="size-4 text-[#00968A] shrink-0" />
-            <span>Find nearest KBRI &amp; emergency contacts</span>
-          </li>
-        </ul>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Destination Country Input + Quick Suggestions */}
-          <div className="space-y-1.5 relative">
+        {/* Destination Search Form */}
+        <form onSubmit={handleSubmit} className="w-full max-w-xl space-y-4">
+          <div className="relative">
             <label
               htmlFor="welcome-destination"
-              className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+              className="sr-only"
             >
               Your Destination Country
             </label>
-            <div className="relative">
-              <MapPin className="size-4 text-slate-400 pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <div className="relative flex items-center">
+              <MapPin className="size-4 sm:size-5 text-[#00968A] pointer-events-none absolute left-4 sm:left-5" />
               <input
                 id="welcome-destination"
                 type="text"
@@ -226,9 +217,16 @@ export default function WelcomeModal({
                   setDestinationInput(e.target.value);
                   setDropdownOpen(true);
                 }}
-                placeholder="e.g., Japan, Jepang, France, Syria..."
-                className="w-full rounded-2xl border border-slate-200 bg-white/80 pl-10 pr-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:outline-none focus:bg-white focus:border-[#00968A] focus:ring-4 focus:ring-teal-500/15"
+                placeholder={t.onboarding.searchPlaceholder}
+                className="w-full rounded-full border border-[#021B43]/15 bg-white/80 backdrop-blur-xl pl-11 sm:pl-13 pr-28 sm:pr-32 py-3.5 sm:py-4 text-sm text-[#021B43] placeholder:text-[#021B43]/40 shadow-[0_14px_40px_-14px_rgba(2,27,67,0.18)] transition focus:outline-none focus:bg-white focus:border-[#00968A] focus:ring-4 focus:ring-[#00968A]/15"
               />
+              <button
+                id="welcome-begin-btn"
+                type="submit"
+                className="absolute right-1.5 sm:right-2 inline-flex items-center justify-center rounded-full bg-[#021B43]/85 hover:bg-[#00968A]/90 active:scale-[0.99] backdrop-blur-xl border border-white/35 ring-1 ring-inset ring-white/20 text-white text-xs sm:text-sm font-semibold px-5 sm:px-6 py-2.5 shadow-[0_8px_24px_-6px_rgba(2,27,67,0.35)] transition-all"
+              >
+                <span>{t.onboarding.begin}</span>
+              </button>
             </div>
 
             {/* Quick-pick Dropdown */}
@@ -236,7 +234,7 @@ export default function WelcomeModal({
               <div
                 role="listbox"
                 aria-label="Suggested destinations"
-                className="absolute left-0 right-0 top-full mt-1.5 z-20 rounded-2xl bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-xl p-1.5 max-h-48 overflow-y-auto"
+                className="absolute left-0 right-0 top-full mt-2 z-30 rounded-2xl bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-2xl p-1.5 max-h-56 overflow-y-auto"
               >
                 {suggestions.map((d) => {
                   const badge = d.riskLevel ? getRiskGlyph(d.riskLevel) : null;
@@ -246,15 +244,15 @@ export default function WelcomeModal({
                       type="button"
                       onMouseDown={(e) => {
                         e.preventDefault();
-                        setDestinationInput(d.nameEn);
+                        setDestinationInput(lang === "id" ? d.nameId : d.nameEn);
                         setDropdownOpen(false);
                       }}
-                      className="w-full flex items-center justify-between rounded-xl px-3 py-2 text-left text-xs hover:bg-teal-50/70 transition-colors"
+                      className="w-full flex items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-xs hover:bg-teal-50/75 transition-colors"
                     >
                       <span className="font-semibold text-slate-800">
-                        {d.nameEn}{" "}
+                        {lang === "id" ? d.nameId : d.nameEn}{" "}
                         <span className="font-normal text-slate-400">
-                          ({d.nameId})
+                          ({lang === "id" ? d.nameEn : d.nameId})
                         </span>
                       </span>
                       {badge && d.riskLevel ? (
@@ -265,7 +263,7 @@ export default function WelcomeModal({
                         </span>
                       ) : (
                         <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 ring-1 ring-slate-200/80">
-                          Global Feed
+                          {t.onboarding.globalFeed}
                         </span>
                       )}
                     </button>
@@ -273,68 +271,86 @@ export default function WelcomeModal({
                 })}
               </div>
             )}
-
-            {/* Quick-pick Popular Chips (jump directly in) */}
-            <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              <span className="text-[11px] text-slate-400 mr-0.5">
-                Quick jump:
-              </span>
-              {["Japan", "France", "Turkey", "Syria"].map((quick) => (
-                <button
-                  key={quick}
-                  type="button"
-                  onClick={() => onBegin(quick)}
-                  className="rounded-full bg-slate-100/80 hover:bg-teal-50 hover:text-[#00968A] px-2.5 py-0.5 text-[11px] font-medium text-slate-600 ring-1 ring-slate-200/70 transition-colors"
-                >
-                  {quick}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Bottom Action Bar: Log In | Register + Skip / Begin */}
-          <div className="pt-3 mt-1 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
-              <button
-                id="welcome-signin-link"
-                type="button"
-                onClick={() => onOpenAuth("signin")}
-                className="hover:text-[#00968A] transition-colors"
-              >
-                Log In
-              </button>
-              <span className="text-slate-300 select-none">|</span>
-              <button
-                id="welcome-register-link"
-                type="button"
-                onClick={() => onOpenAuth("register")}
-                className="hover:text-[#00968A] transition-colors"
-              >
-                Register
-              </button>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                id="welcome-skip-btn"
-                type="button"
-                onClick={onDismiss}
-                className="rounded-2xl px-3 py-2 text-xs font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
-              >
-                Skip to Map
-              </button>
-              <button
-                id="welcome-begin-btn"
-                type="submit"
-                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#00968A] to-teal-700 hover:brightness-105 active:scale-[0.99] text-white text-sm font-semibold px-5 py-2.5 shadow-sm shadow-teal-700/20 transition-all"
-              >
-                <Compass className="size-4" />
-                <span>Begin</span>
-                <ArrowRight className="size-4" />
-              </button>
-            </div>
           </div>
         </form>
+
+        {/* Minimal Horizontal Capability Strip */}
+        <ul
+          aria-label="What you get with SENTINEL"
+          className="mt-10 flex flex-wrap items-center justify-center gap-x-6 gap-y-2.5 text-xs font-medium text-[#021B43]/75"
+        >
+          <li className="flex items-center gap-2">
+            <ShieldAlert className="size-3.5 text-[#00968A] shrink-0" />
+            <span>{t.onboarding.safetyLevels}</span>
+            <div
+              className="relative inline-flex items-center"
+              onMouseEnter={() => setRiskGuideOpen(true)}
+              onMouseLeave={() => setRiskGuideOpen(false)}
+            >
+              <button
+                id="welcome-risk-guide-btn"
+                type="button"
+                onClick={() => setRiskGuideOpen((prev) => !prev)}
+                onFocus={() => setRiskGuideOpen(true)}
+                onBlur={() => setRiskGuideOpen(false)}
+                aria-label={t.onboarding.riskGuideAria}
+                aria-expanded={riskGuideOpen}
+                className="inline-flex items-center justify-center rounded-full text-[#021B43]/45 hover:text-[#00968A] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00968A] transition-colors"
+              >
+                <HelpCircle className="size-3.5" />
+              </button>
+              {riskGuideOpen && (
+                <div
+                  role="tooltip"
+                  className="absolute left-1/2 -translate-x-1/2 bottom-full mb-2.5 z-30 w-64 rounded-2xl bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-xl p-3 text-left"
+                >
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                    {t.onboarding.riskGuideTitle}
+                  </p>
+                  <div className="space-y-1 text-[11px] font-normal text-slate-600">
+                    <div>
+                      <strong className="font-mono text-emerald-700">L1</strong>{" "}
+                      {t.onboarding.riskL1}
+                    </div>
+                    <div>
+                      <strong className="font-mono text-amber-700">L2</strong>{" "}
+                      {t.onboarding.riskL2}
+                    </div>
+                    <div>
+                      <strong className="font-mono text-amber-800">L3</strong>{" "}
+                      {t.onboarding.riskL3}
+                    </div>
+                    <div>
+                      <strong className="font-mono text-rose-700">L4</strong>{" "}
+                      {t.onboarding.riskL4}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </li>
+          <li className="flex items-center gap-2">
+            <BellRing className="size-3.5 text-[#00968A] shrink-0" />
+            <span>{t.onboarding.bulletinsAndChecklist}</span>
+          </li>
+          <li className="flex items-center gap-2">
+            <PhoneCall className="size-3.5 text-[#00968A] shrink-0" />
+            <span>{t.onboarding.kbriAndEmergency}</span>
+          </li>
+        </ul>
+      </div>
+
+      {/* Bottom Utility Bar */}
+      <div className="relative z-10 flex items-center justify-center px-6 py-5 sm:px-10 sm:py-6">
+        <button
+          id="welcome-skip-btn"
+          type="button"
+          onClick={onDismiss}
+          className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-[#021B43]/65 hover:text-[#021B43] hover:bg-white/60 transition-colors"
+        >
+          <span>{t.onboarding.skipToMap}</span>
+          <ArrowRight className="size-3.5" />
+        </button>
       </div>
     </div>
   );
