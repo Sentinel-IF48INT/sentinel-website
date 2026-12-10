@@ -1233,7 +1233,9 @@ export default function SentinelPlatform({
                   <span className="font-mono bg-white/15 text-teal-200 px-2 py-0.5 rounded-md text-[10px] tracking-wider">
                     {sessionUser.role === "ADMINISTRATOR"
                       ? "ADMIN"
-                      : "TRAVELER • WNI"}
+                      : isId
+                        ? "PELANCONG • WNI"
+                        : "TRAVELER • WNI"}
                   </span>
                 </div>
                 <button

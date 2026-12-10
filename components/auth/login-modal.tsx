@@ -73,37 +73,88 @@ const TEXT_REGISTER_FIELDS: ReadonlyArray<{
   field: "fullName" | "username" | "email";
   id: string;
   label: string;
+  labelId: string;
   type: "text" | "email";
   placeholder: string;
+  placeholderId: string;
   autoComplete: string;
   hint?: string;
+  hintId?: string;
 }> = [
   {
     field: "fullName",
     id: "register-full-name",
     label: "Full Name",
+    labelId: "Nama Lengkap",
     type: "text",
     placeholder: "Enter full name",
+    placeholderId: "Masukkan nama lengkap",
     autoComplete: "name",
   },
   {
     field: "username",
     id: "register-username",
     label: "Username",
+    labelId: "Nama Pengguna",
     type: "text",
     placeholder: "Create username",
+    placeholderId: "Buat nama pengguna",
     autoComplete: "username",
     hint: "3-20 characters: letters, digits, and underscores only.",
+    hintId: "3-20 karakter: hanya huruf, angka, dan garis bawah.",
   },
   {
     field: "email",
     id: "register-email",
     label: "Email Address",
+    labelId: "Alamat Email",
     type: "email",
     placeholder: "Enter email address",
+    placeholderId: "Masukkan alamat email",
     autoComplete: "email",
   },
 ];
+
+function translateAuthErrorId(msg: string): string {
+  const exact: Record<string, string> = {
+    "Email and password are required.": "Email dan kata sandi wajib diisi.",
+    "Invalid email or password.": "Email atau kata sandi salah.",
+    "Login failed. Please try again.": "Masuk gagal. Silakan coba lagi.",
+    "Network error. Please check your connection.":
+      "Kesalahan jaringan. Periksa koneksi Anda.",
+    "Please enter your email address.": "Silakan masukkan alamat email Anda.",
+    "Unable to process your request.": "Tidak dapat memproses permintaan Anda.",
+    "Full name is required.": "Nama lengkap wajib diisi.",
+    "Full name must be 2–60 characters (letters, spaces, ', ., -).":
+      "Nama lengkap harus 2–60 karakter (huruf, spasi, ', ., -).",
+    "Username is required.": "Nama pengguna wajib diisi.",
+    "Username must be 3–20 characters using letters, digits, or underscores.":
+      "Nama pengguna harus 3–20 karakter berupa huruf, angka, atau garis bawah.",
+    "Email address is required.": "Alamat email wajib diisi.",
+    "Please enter a valid email address (name@domain.com).":
+      "Masukkan alamat email yang valid (nama@domain.com).",
+    "Password is required.": "Kata sandi wajib diisi.",
+    "Password cannot contain whitespace.":
+      "Kata sandi tidak boleh mengandung spasi.",
+    "Please confirm your password.": "Silakan konfirmasi kata sandi Anda.",
+    "Passwords do not match.": "Kata sandi tidak cocok.",
+  };
+
+  if (exact[msg]) return exact[msg];
+
+  if (msg.startsWith("Password missing: ")) {
+    const rest = msg
+      .slice("Password missing: ".length)
+      .replace("8+ chars", "8+ karakter")
+      .replace("uppercase", "huruf besar")
+      .replace("lowercase", "huruf kecil")
+      .replace("number", "angka")
+      .replace("symbol", "simbol");
+    return `Kata sandi kurang: ${rest}`;
+  }
+
+  return msg;
+}
 
 function getFieldInputClasses(hasError: boolean, isValid: boolean, withRightPad = false): string {
   const base =
@@ -464,7 +515,7 @@ export default function LoginModal({
           className="mt-1 flex items-start gap-1.5 text-xs font-medium text-rose-600"
         >
           <AlertCircle className="size-3.5 mt-0.5 shrink-0" />
-          <span>{fieldError}</span>
+          <span>{isId ? translateAuthErrorId(fieldError) : fieldError}</span>
         </p>
       );
     }
@@ -564,7 +615,7 @@ export default function LoginModal({
                 className="flex items-start gap-2.5 text-xs font-medium bg-rose-50 text-rose-900 border border-rose-200 px-3.5 py-3 rounded-xl"
               >
                 <AlertCircle className="size-4 mt-0.5 text-rose-600 shrink-0" />
-                <span>{error}</span>
+                <span>{isId ? translateAuthErrorId(error) : error}</span>
               </div>
             )}
 
@@ -670,7 +721,9 @@ export default function LoginModal({
                         className="text-left rounded-xl border border-slate-200/80 bg-slate-50/70 hover:bg-teal-50/50 hover:border-teal-300 p-3 transition group"
                       >
                         <span className="block text-xs font-semibold text-slate-900 group-hover:text-teal-900 mb-1">
-                          {acc.label}
+                          {isId && acc.label === "Traveler"
+                            ? "Pelancong"
+                            : acc.label}
                         </span>
                         <span className="block text-[11px] text-slate-500 group-hover:text-slate-700 truncate">
                           {acc.email}
@@ -692,7 +745,7 @@ export default function LoginModal({
                 className="flex items-start gap-2.5 text-xs font-medium bg-rose-50 text-rose-900 border border-rose-200 px-3.5 py-3 rounded-xl"
               >
                 <AlertCircle className="size-4 mt-0.5 text-rose-600 shrink-0" />
-                <span>{forgotError}</span>
+                <span>{isId ? translateAuthErrorId(forgotError) : forgotError}</span>
               </div>
             )}
 
@@ -828,7 +881,9 @@ export default function LoginModal({
                 onClick={handleActivateRegisteredSession}
                 className="w-full rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold py-2.5 px-4 shadow-sm transition inline-flex items-center justify-center gap-2"
               >
-                Continue as {registeredAccount.fullName}
+                {isId
+                  ? `Lanjutkan sebagai ${registeredAccount.fullName}`
+                  : `Continue as ${registeredAccount.fullName}`}
               </button>
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -840,14 +895,14 @@ export default function LoginModal({
                   }}
                   className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
                 >
-                  Back to Log In
+                  {t.auth.backToSignIn}
                 </button>
                 <button
                   type="button"
                   onClick={handleResetRegistrationForm}
                   className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition"
                 >
-                  Register Another
+                  {isId ? "Daftar Lainnya" : "Register Another"}
                 </button>
               </div>
             </div>
@@ -860,7 +915,18 @@ export default function LoginModal({
             noValidate
           >
             {TEXT_REGISTER_FIELDS.map(
-              ({ field, id, label, type, placeholder, autoComplete, hint }) => {
+              ({
+                field,
+                id,
+                label,
+                labelId,
+                type,
+                placeholder,
+                placeholderId,
+                autoComplete,
+                hint,
+                hintId,
+              }) => {
                 const touched = Boolean(regTouched[field]);
                 const fieldError = touched ? regErrors[field] : undefined;
                 const errorId = `${id}-error`;
@@ -871,7 +937,7 @@ export default function LoginModal({
                       htmlFor={id}
                       className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1"
                     >
-                      {label}
+                      {isId ? labelId : label}
                     </label>
                     <input
                       ref={field === "fullName" ? fullNameRef : undefined}
@@ -881,7 +947,7 @@ export default function LoginModal({
                       value={regInput[field]}
                       onChange={(e) => updateRegField(field, e.target.value)}
                       onBlur={() => blurRegField(field)}
-                      placeholder={placeholder}
+                      placeholder={isId ? placeholderId : placeholder}
                       aria-invalid={Boolean(fieldError)}
                       aria-describedby={fieldError ? errorId : undefined}
                       className={getFieldInputClasses(
@@ -889,7 +955,7 @@ export default function LoginModal({
                         false,
                       )}
                     />
-                    {renderFieldFeedback(field, errorId, hint)}
+                    {renderFieldFeedback(field, errorId, isId ? (hintId ?? hint) : hint)}
                   </div>
                 );
               },
@@ -902,13 +968,13 @@ export default function LoginModal({
                   htmlFor="register-password"
                   className="block text-xs font-semibold uppercase tracking-wider text-slate-600"
                 >
-                  Password
+                  {t.auth.passwordLabel}
                 </label>
                 {Boolean(regTouched.password) &&
                   !regErrors.password &&
                   regInput.password.length > 0 && (
                     <span className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-emerald-700">
-                      <Check className="size-3" /> Strong
+                      <Check className="size-3" /> {isId ? "Kuat" : "Strong"}
                     </span>
                   )}
               </div>
@@ -920,7 +986,7 @@ export default function LoginModal({
                   value={regInput.password}
                   onChange={(e) => updateRegField("password", e.target.value)}
                   onBlur={() => blurRegField("password")}
-                  placeholder="Enter password"
+                  placeholder={isId ? "Masukkan kata sandi" : "Enter password"}
                   aria-invalid={Boolean(
                     regTouched.password && regErrors.password,
                   )}
@@ -965,13 +1031,13 @@ export default function LoginModal({
                   htmlFor="register-confirm-password"
                   className="block text-xs font-semibold uppercase tracking-wider text-slate-600"
                 >
-                  Confirm Password
+                  {t.auth.confirmPasswordLabel}
                 </label>
                 {Boolean(regTouched.confirmPassword) &&
                   !regErrors.confirmPassword &&
                   regInput.confirmPassword.length > 0 && (
                     <span className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-emerald-700">
-                      <Check className="size-3" /> Matches
+                      <Check className="size-3" /> {isId ? "Cocok" : "Matches"}
                     </span>
                   )}
               </div>
@@ -985,7 +1051,7 @@ export default function LoginModal({
                     updateRegField("confirmPassword", e.target.value)
                   }
                   onBlur={() => blurRegField("confirmPassword")}
-                  placeholder="Re-enter password"
+                  placeholder={isId ? "Masukkan ulang kata sandi" : "Re-enter password"}
                   aria-invalid={Boolean(
                     regTouched.confirmPassword && regErrors.confirmPassword,
                   )}
@@ -1035,7 +1101,7 @@ export default function LoginModal({
               type="submit"
               className="w-full rounded-xl bg-teal-600 hover:bg-teal-700 active:scale-[0.99] text-white text-sm font-semibold py-2.5 px-4 shadow-sm transition-all inline-flex items-center justify-center mt-1"
             >
-              Register
+              {t.auth.register}
             </button>
           </form>
         )}
