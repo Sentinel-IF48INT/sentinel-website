@@ -30,13 +30,14 @@ The MVP covers **15 curated benchmark countries** and one origin citizenship (In
 
 | Feature | Description | Status |
 |---|---|:---:|
-| Onboarding & Risk Guide | Clear 3-item intro modal with quick-jump chips and plain-language L1–L4 risk guide | ✅ |
+| Onboarding & Risk Guide | Full-screen gate-first onboarding with layered radar-pulse logo, pulsating radar loader, destination quick search, and L1–L4 risk guide | ✅ |
+| Bilingual UI (EN / ID) | Live English / Bahasa Indonesia toggle across onboarding, auth, map, KBRI contacts, and WNI checklists for all countries | ✅ |
 | Destination search | English / Bahasa Indonesia names, ISO codes and aliases (e.g. `Japan`, `Jepang`) | ✅ |
 | Safety profile | Risk banner, advisory text, active alerts, KBRI contact card, SOS link for L4 | ✅ |
 | Interactive risk map | MapLibre GL map with color-coded markers and tooltips | ✅ |
 | Authentication + RBAC | Scrypt-hashed passwords, HttpOnly HMAC session cookies, `TRAVELER` and `ADMINISTRATOR` roles | ✅ |
 | Forgot & Reset Password | Enumeration-safe reset request, SHA-256 single-use token, `[DEMO]` link preview, `/reset-password` UI | ✅ |
-| Watchlist | Save, remove, and add reminder notes on destinations (Traveler only) | ✅ |
+| Watchlist | Floating slide-over sidebar to save, remove, and add reminder notes on destinations (Traveler only) | ✅ |
 | Admin mode | Simulate risk-level changes and manage advisory sources (Administrator only) | ✅ |
 
 <details>
@@ -147,13 +148,17 @@ sentinel-web/
 │   │   └── watchlist/route.ts          # GET/POST/DELETE /api/watchlist (TRAVELER)
 │   ├── reset-password/page.tsx         # Password reset page (?token=...)
 │   ├── globals.css
-│   ├── layout.tsx
-│   └── page.tsx                        # Main UI: search, alerts, map, watchlist, admin mode
+│   ├── layout.tsx                      # Root layout with LanguageProvider (EN/ID)
+│   └── page.tsx                        # Gate-first onboarding & lazy-loaded platform entry
 ├── components/
 │   ├── auth/login-modal.tsx            # Log In, Register & Forgot Password dialog
-│   ├── destination/document-checklist.tsx # WNI pre-departure entry checklist
-│   ├── onboarding/welcome-modal.tsx    # Value proposition & quick-jump welcome modal
-│   └── ui/mapcn-marker-content.tsx     # MapLibre GL wrapper
+│   ├── destination/document-checklist.tsx # WNI pre-departure entry checklist & PDF print
+│   ├── i18n/language-provider.tsx      # EN / ID context & LanguageToggle pill
+│   ├── onboarding/welcome-modal.tsx    # Full-screen editorial onboarding & quick search
+│   ├── platform/sentinel-platform.tsx  # Main map, advisories, KBRI & floating watchlist
+│   └── ui/
+│       ├── mapcn-marker-content.tsx    # MapLibre GL wrapper
+│       └── sentinel-radar-logo.tsx     # Layered radar-pulse logo & pulsating loader
 ├── db/
 │   ├── schema.sql                      # PostgreSQL schema (3NF)
 │   └── seed.sql                        # Demo users and 15 benchmark destinations
@@ -165,9 +170,12 @@ sentinel-web/
 │   ├── destination-catalog.ts          # 15-country catalog & WNI document rules
 │   ├── destination-service.ts          # Search validation & profile controller
 │   ├── form-validators.ts              # RegExp registration validators
+│   ├── i18n.ts                         # Typed EN / ID UI translation dictionaries
+│   ├── i18n-destinations.ts            # Indonesian destination, KBRI & checklist translations
 │   ├── models.ts                       # OOP domain model
 │   ├── session.ts                      # HMAC-SHA256 signed HttpOnly cookie helpers
-│   └── utils.ts
+│   ├── utils.ts
+│   └── welcome-destinations.ts         # Lightweight curated options for onboarding search
 ├── tests/
 │   ├── unit/                           # Domain model & validator tests
 │   └── integration/                    # API route & RBAC integration tests
@@ -229,6 +237,7 @@ npm run build      # production build
 - [x] HttpOnly session cookie and RBAC route guards
 - [x] Forgot password & single-use token reset flow
 - [x] Automated unit & integration tests with Vitest (7 suites, 24 tests)
+- [x] Full-screen radar onboarding, EN/ID localization, and floating Watchlist sidebar
 - [ ] Login rate limiting and admin audit log
 - [ ] End-to-end browser tests with Playwright
 
