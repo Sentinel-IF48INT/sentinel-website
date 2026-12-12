@@ -39,6 +39,7 @@ type MapViewport = {
 
 type MapStyleOption = string | MapLibreGL.StyleSpecification;
 type MapRef = MapLibreGL.Map;
+type MapProjectionType = "globe" | "mercator";
 
 type MapContextValue = {
   map: MapLibreGL.Map | null;
@@ -99,6 +100,8 @@ type MapProps = {
   viewport?: Partial<MapViewport>;
   onViewportChange?: (viewport: MapViewport) => void;
   loading?: boolean;
+  projection?: MapProjectionType;
+  spaceBackdrop?: boolean;
 } & Omit<MapLibreGL.MapOptions, "container" | "style">;
 
 function DefaultLoader() {
@@ -123,8 +126,42 @@ function getViewport(map: MapLibreGL.Map): MapViewport {
   };
 }
 
+const GLOBE_SKY_SPEC: MapLibreGL.SkySpecification = {
+  "sky-color": "rgba(2, 8, 23, 0)",
+  "sky-horizon-blend": 0.45,
+  "horizon-color": "#38bdf8",
+  "horizon-fog-blend": 0.85,
+  "fog-color": "#021b43",
+  "fog-ground-blend": 0.35,
+  "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 5, 1, 7, 0],
+};
+
+function applyProjectionAndSky(map: MapLibreGL.Map, projection: MapProjectionType) {
+  try {
+    map.setProjection({ type: projection });
+    if (projection === "globe") {
+      map.setSky(GLOBE_SKY_SPEC);
+    } else {
+      map.setSky({});
+    }
+  } catch {
+    // Ignore if style is still transitioning
+  }
+}
+
 const Map = forwardRef<MapRef, MapProps>(function Map(
-  { children, className, theme: themeProp, styles, viewport, onViewportChange, loading = false, ...props },
+  {
+    children,
+    className,
+    theme: themeProp,
+    styles,
+    viewport,
+    onViewportChange,
+    loading = false,
+    projection = "mercator",
+    spaceBackdrop = false,
+    ...props
+  },
   ref,
 ) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -133,6 +170,11 @@ const Map = forwardRef<MapRef, MapProps>(function Map(
   const [isStyleLoaded, setIsStyleLoaded] = useState(false);
   const styleTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const internalUpdateRef = useRef(false);
+  const fromMapMoveRef = useRef(false);
+  const projectionRef = useRef<MapProjectionType>(projection);
+  useEffect(() => {
+    projectionRef.current = projection;
+  }, [projection]);
   const resolvedTheme = useResolvedTheme(themeProp);
   const onViewportChangeRef = useRef(onViewportChange);
   useEffect(() => {
@@ -166,29 +208,48 @@ const Map = forwardRef<MapRef, MapProps>(function Map(
 
     const styleDataHandler = () => {
       clearStyleTimeout();
-      styleTimeoutRef.current = setTimeout(() => setIsStyleLoaded(true), 100);
+      styleTimeoutRef.current = setTimeout(() => {
+        applyProjectionAndSky(map, projectionRef.current);
+        setIsStyleLoaded(true);
+      }, 100);
     };
-    const loadHandler = () => setIsLoaded(true);
-    const moveHandler = () => {
-      if (!internalUpdateRef.current) onViewportChangeRef.current?.(getViewport(map));
+    const styleLoadHandler = () => {
+      applyProjectionAndSky(map, projectionRef.current);
+    };
+    const loadHandler = () => {
+      applyProjectionAndSky(map, projectionRef.current);
+      setIsLoaded(true);
+    };
+    const moveEndHandler = () => {
+      if (!internalUpdateRef.current) {
+        fromMapMoveRef.current = true;
+        onViewportChangeRef.current?.(getViewport(map));
+      }
     };
 
     map.on("load", loadHandler);
+    map.on("style.load", styleLoadHandler);
     map.on("styledata", styleDataHandler);
-    map.on("move", moveHandler);
+    map.on("moveend", moveEndHandler);
     setMapInstance(map);
 
     return () => {
       clearStyleTimeout();
       map.off("load", loadHandler);
+      map.off("style.load", styleLoadHandler);
       map.off("styledata", styleDataHandler);
-      map.off("move", moveHandler);
+      map.off("moveend", moveEndHandler);
       map.remove();
       setMapInstance(null);
       setIsLoaded(false);
       setIsStyleLoaded(false);
     };
   }, []);
+
+  useEffect(() => {
+    if (!mapInstance || !isStyleLoaded) return;
+    applyProjectionAndSky(mapInstance, projection);
+  }, [mapInstance, isStyleLoaded, projection]);
 
   useEffect(() => {
     if (!mapInstance) return;
@@ -199,6 +260,10 @@ const Map = forwardRef<MapRef, MapProps>(function Map(
 
   useEffect(() => {
     if (!mapInstance || !viewport) return;
+    if (fromMapMoveRef.current) {
+      fromMapMoveRef.current = false;
+      return;
+    }
     internalUpdateRef.current = true;
     mapInstance.jumpTo(viewport);
     requestAnimationFrame(() => {
@@ -211,9 +276,26 @@ const Map = forwardRef<MapRef, MapProps>(function Map(
     [mapInstance, isLoaded, isStyleLoaded],
   );
 
+  const showSpaceBackdrop = spaceBackdrop && projection === "globe";
+
   return (
     <MapContext.Provider value={contextValue}>
-      <div ref={containerRef} className={cn("relative h-full w-full", className)}>
+      <div
+        ref={containerRef}
+        className={cn(
+          "relative h-full w-full",
+          showSpaceBackdrop && "bg-[#020817]",
+          className,
+        )}
+        style={
+          showSpaceBackdrop
+            ? {
+                backgroundImage:
+                  "radial-gradient(circle at 50% 50%, rgba(14, 165, 233, 0.16) 0%, rgba(2, 27, 67, 0.55) 48%, #020617 100%), radial-gradient(1px 1px at 14% 22%, rgba(255,255,255,0.65) 50%, transparent 100%), radial-gradient(1px 1px at 82% 18%, rgba(255,255,255,0.5) 50%, transparent 100%), radial-gradient(1.5px 1.5px at 26% 74%, rgba(186,230,253,0.55) 50%, transparent 100%), radial-gradient(1px 1px at 73% 81%, rgba(255,255,255,0.55) 50%, transparent 100%), radial-gradient(1px 1px at 91% 48%, rgba(255,255,255,0.4) 50%, transparent 100%), radial-gradient(1px 1px at 8% 55%, rgba(255,255,255,0.45) 50%, transparent 100%)",
+              }
+            : undefined
+        }
+      >
         {(!isLoaded || loading) && <DefaultLoader />}
         {mapInstance && children}
       </div>
@@ -420,4 +502,14 @@ function MarkerLabel({ children, className, position = "top" }: MarkerLabelProps
   );
 }
 
-export { Map, useMap, MapMarker, MarkerContent, MarkerTooltip, MarkerLabel };
+export {
+  Map,
+  useMap,
+  MapMarker,
+  MarkerContent,
+  MarkerTooltip,
+  MarkerLabel,
+  type MapRef,
+  type MapViewport,
+  type MapProjectionType,
+};

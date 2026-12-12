@@ -4,11 +4,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Map,
-  MapMarker,
-  MarkerContent,
-  MarkerTooltip,
-  MarkerLabel,
+  type MapProjectionType,
+  type MapRef,
 } from "@/components/ui/mapcn-marker-content";
+import { RiskClusterLayer } from "@/components/ui/sentinel-globe-layers";
 import {
   ShieldCheck,
   AlertTriangle,
@@ -28,6 +27,7 @@ import {
   ExternalLink,
   Clock,
   Plus,
+  Minus,
   Trash2,
   Info,
   X,
@@ -615,14 +615,16 @@ export default function SentinelPlatform({
   const [sourceError, setSourceError] = useState<string | null>(null);
   const role: "traveler" | "admin" = sessionUser?.role === "ADMINISTRATOR" ? "admin" : "traveler";
   const canUseWatchlist = sessionUser?.role === "TRAVELER";
+  const mapRef = useRef<MapRef | null>(null);
+  const [mapProjection, setMapProjection] = useState<MapProjectionType>("globe");
   const [viewport, setViewport] = useState<{
     center: [number, number];
     zoom: number;
     bearing: number;
     pitch: number;
   }>({
-    center: [149.13, -35.2809], // Default centered on Australia (matches your screenshot)
-    zoom: 2.2,
+    center: [118, -2],
+    zoom: 1.85,
     bearing: 0,
     pitch: 0,
   });
@@ -759,11 +761,20 @@ export default function SentinelPlatform({
   const handleSelectCountry = (country: Destination) => {
     setInvalidQuery(null);
     setSelectedId(country.id);
-    setViewport((prev) => ({
-      ...prev,
-      center: [country.lng, country.lat],
-      zoom: 4,
-    }));
+    if (mapRef.current) {
+      mapRef.current.flyTo({
+        center: [country.lng, country.lat],
+        zoom: 4,
+        duration: 1100,
+        essential: true,
+      });
+    } else {
+      setViewport((prev) => ({
+        ...prev,
+        center: [country.lng, country.lat],
+        zoom: 4,
+      }));
+    }
   };
 
   /** UC-01 / UC-10: <<boundary>> → GET /api/destinations?q=… (<<controller>>). */
@@ -1103,12 +1114,23 @@ export default function SentinelPlatform({
   };
 
   const resetWorldView = () => {
-    setViewport({
-      center: [60, 15],
-      zoom: 1.4,
-      bearing: 0,
-      pitch: 0,
-    });
+    if (mapRef.current) {
+      mapRef.current.flyTo({
+        center: [118, -2],
+        zoom: 1.85,
+        bearing: 0,
+        pitch: 0,
+        duration: 900,
+        essential: true,
+      });
+    } else {
+      setViewport({
+        center: [118, -2],
+        zoom: 1.85,
+        bearing: 0,
+        pitch: 0,
+      });
+    }
   };
 
   const getRiskStyle = (level: 1 | 2 | 3 | 4) => {
@@ -1695,7 +1717,7 @@ export default function SentinelPlatform({
             </div>
           )}
 
-          <div className="relative h-[450px] w-full rounded-2xl overflow-hidden ring-1 ring-slate-900/10 shadow-lg">
+          <div className="relative h-[450px] w-full rounded-2xl overflow-hidden ring-1 ring-slate-900/10 shadow-lg bg-[#020817]">
             {/* Floating Glass Telemetry Overlay */}
             <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex items-center gap-2.5 rounded-2xl bg-[#021B43]/75 backdrop-blur-md px-3.5 py-2 text-xs text-white border border-white/15 shadow-lg">
               <span className="font-mono text-[11px] font-semibold text-teal-300">
@@ -1708,73 +1730,59 @@ export default function SentinelPlatform({
                 {activeCountry.lat.toFixed(2)}°, {activeCountry.lng.toFixed(2)}°
               </span>
             </div>
+            {/* Globe / 2D & Zoom Controls */}
+            <div className="absolute bottom-3 right-3 z-10 flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  setMapProjection((prev) => (prev === "globe" ? "mercator" : "globe"))
+                }
+                aria-label={
+                  mapProjection === "globe"
+                    ? isId
+                      ? "Ubah ke peta datar 2D"
+                      : "Switch to 2D flat map"
+                    : isId
+                      ? "Ubah ke bola dunia 3D"
+                      : "Switch to 3D globe"
+                }
+                className="flex h-8 items-center gap-1.5 rounded-full bg-[#021B43]/80 backdrop-blur-md px-3 text-[11px] font-semibold text-white border border-white/15 shadow-lg transition hover:bg-[#021B43] cursor-pointer"
+              >
+                <Globe className="size-3.5 text-teal-300" />
+                <span>{mapProjection === "globe" ? "3D" : "2D"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => mapRef.current?.zoomOut({ duration: 250 })}
+                aria-label={isId ? "Perkecil peta" : "Zoom out"}
+                className="flex size-8 items-center justify-center rounded-full bg-[#021B43]/80 backdrop-blur-md text-white border border-white/15 shadow-lg transition hover:bg-[#021B43] cursor-pointer"
+              >
+                <Minus className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => mapRef.current?.zoomIn({ duration: 250 })}
+                aria-label={isId ? "Perbesar peta" : "Zoom in"}
+                className="flex size-8 items-center justify-center rounded-full bg-[#021B43]/80 backdrop-blur-md text-white border border-white/15 shadow-lg transition hover:bg-[#021B43] cursor-pointer"
+              >
+                <Plus className="size-3.5" />
+              </button>
+            </div>
             <Map
+              ref={mapRef}
               theme="dark"
+              projection={mapProjection}
+              spaceBackdrop
               viewport={viewport}
               onViewportChange={setViewport}
             >
-              {countries.map((country) => {
-                const style = getRiskStyle(country.riskLevel);
-                const IconComponent = style.Icon;
-                const isSelected = country.id === selectedId && !invalidQuery;
-
-                return (
-                  <MapMarker
-                    key={country.id}
-                    longitude={country.lng}
-                    latitude={country.lat}
-                    onClick={() => handleSelectCountry(country)}
-                  >
-                    <MarkerContent>
-                      <div
-                        data-mapcn-marker={country.nameEn}
-                        className={`flex size-7 items-center justify-center rounded-full border-2 text-white shadow-lg transition-transform hover:scale-125 ${
-                          style.pinBg
-                        } ${isSelected ? "ring-4 ring-teal-400 scale-125" : ""}`}
-                      >
-                        <IconComponent className="size-3.5" />
-                      </div>
-                      <MarkerLabel
-                        position="top"
-                        className="font-mono rounded-md bg-slate-900/90 px-1.5 py-0.5 text-[10px] font-semibold text-white border border-slate-700"
-                      >
-                        {country.iso} (L{country.riskLevel})
-                      </MarkerLabel>
-                    </MarkerContent>
-
-                    <MarkerTooltip className="p-2.5 bg-slate-950 text-white border border-slate-800 rounded-xl shadow-xl">
-                      <div className="flex items-center gap-2.5 min-w-[200px]">
-                        <img
-                          src={country.imageUrl}
-                          alt={country.nameEn}
-                          className="size-12 rounded-lg object-cover border border-slate-700 shrink-0"
-                        />
-                        <div>
-                          <span
-                            className={`font-mono inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded ${style.badgeBg}`}
-                          >
-                            L{country.riskLevel} •{" "}
-                            {isId
-                              ? country.riskCategory === "LOW"
-                                ? "RENDAH"
-                                : country.riskCategory === "ELEVATED"
-                                  ? "WASPADA"
-                                  : "KRITIS"
-                              : country.riskCategory}
-                          </span>
-                          <p className="font-bold text-xs mt-1">
-                            {isId ? country.nameId : country.nameEn} (
-                            {isId ? country.nameEn : country.nameId})
-                          </p>
-                          <p className="text-[10px] text-slate-300">
-                            {isId ? "Ibu Kota" : "Capital"}: {country.capital}
-                          </p>
-                        </div>
-                      </div>
-                    </MarkerTooltip>
-                  </MapMarker>
-                );
-              })}
+              <RiskClusterLayer
+                countries={countries}
+                selectedId={selectedId}
+                hasInvalidQuery={Boolean(invalidQuery)}
+                isId={isId}
+                onSelectCountry={handleSelectCountry}
+              />
             </Map>
           </div>
         </section>
