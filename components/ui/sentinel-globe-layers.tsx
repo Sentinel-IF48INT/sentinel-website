@@ -188,7 +188,7 @@ export function RiskClusterLayer<T extends GlobeDestination>({
           source: SOURCE_ID,
           filter: ["has", "point_count"],
           layout: {
-            "text-field": ["concat", "[", ["to-string", ["get", "point_count"]], "]"],
+            "text-field": ["to-string", ["get", "point_count"]],
             "text-size": 11,
             "text-font": ["Open Sans Bold", "Arial Unicode MS Bold"],
             "text-allow-overlap": true,

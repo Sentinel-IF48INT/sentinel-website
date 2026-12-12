@@ -1730,8 +1730,8 @@ export default function SentinelPlatform({
                 {activeCountry.lat.toFixed(2)}°, {activeCountry.lng.toFixed(2)}°
               </span>
             </div>
-            {/* Globe / 2D & Zoom Controls */}
-            <div className="absolute bottom-3 right-3 z-10 flex items-center gap-1.5">
+            {/* Globe / 2D, Reset North & Zoom Controls */}
+            <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() =>
@@ -1746,6 +1746,15 @@ export default function SentinelPlatform({
                       ? "Ubah ke bola dunia 3D"
                       : "Switch to 3D globe"
                 }
+                title={
+                  mapProjection === "globe"
+                    ? isId
+                      ? "Peta datar 2D"
+                      : "2D flat map"
+                    : isId
+                      ? "Bola dunia 3D"
+                      : "3D globe"
+                }
                 className="flex h-8 items-center gap-1.5 rounded-full bg-[#021B43]/80 backdrop-blur-md px-3 text-[11px] font-semibold text-white border border-white/15 shadow-lg transition hover:bg-[#021B43] cursor-pointer"
               >
                 <Globe className="size-3.5 text-teal-300" />
@@ -1753,8 +1762,18 @@ export default function SentinelPlatform({
               </button>
               <button
                 type="button"
+                onClick={() => mapRef.current?.resetNorthPitch({ duration: 600 })}
+                aria-label={isId ? "Reset arah utara" : "Reset north orientation"}
+                title={isId ? "Reset arah utara" : "Reset north"}
+                className="flex size-8 items-center justify-center rounded-full bg-[#021B43]/80 backdrop-blur-md text-white border border-white/15 shadow-lg transition hover:bg-[#021B43] cursor-pointer"
+              >
+                <Compass className="size-3.5 text-teal-300" />
+              </button>
+              <button
+                type="button"
                 onClick={() => mapRef.current?.zoomOut({ duration: 250 })}
                 aria-label={isId ? "Perkecil peta" : "Zoom out"}
+                title={isId ? "Perkecil" : "Zoom out"}
                 className="flex size-8 items-center justify-center rounded-full bg-[#021B43]/80 backdrop-blur-md text-white border border-white/15 shadow-lg transition hover:bg-[#021B43] cursor-pointer"
               >
                 <Minus className="size-3.5" />
@@ -1763,6 +1782,7 @@ export default function SentinelPlatform({
                 type="button"
                 onClick={() => mapRef.current?.zoomIn({ duration: 250 })}
                 aria-label={isId ? "Perbesar peta" : "Zoom in"}
+                title={isId ? "Perbesar" : "Zoom in"}
                 className="flex size-8 items-center justify-center rounded-full bg-[#021B43]/80 backdrop-blur-md text-white border border-white/15 shadow-lg transition hover:bg-[#021B43] cursor-pointer"
               >
                 <Plus className="size-3.5" />
