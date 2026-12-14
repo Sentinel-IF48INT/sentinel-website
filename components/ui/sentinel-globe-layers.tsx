@@ -31,10 +31,10 @@ const RISK_COLOR_EXPRESSION: MapLibreGLType.ExpressionSpecification = [
   4,
   "#e11d48",
   3,
-  "#d97706",
+  "#ea580c",
   2,
-  "#f59e0b",
-  "#10b981",
+  "#eab308",
+  "#0d9488",
 ];
 
 const CLUSTER_RISK_COLOR_EXPRESSION: MapLibreGLType.ExpressionSpecification = [
@@ -43,16 +43,16 @@ const CLUSTER_RISK_COLOR_EXPRESSION: MapLibreGLType.ExpressionSpecification = [
   4,
   "#e11d48",
   3,
-  "#d97706",
+  "#ea580c",
   2,
-  "#f59e0b",
-  "#10b981",
+  "#eab308",
+  "#0d9488",
 ];
 
 function getRiskBadgeStyle(level: 1 | 2 | 3 | 4): string {
-  if (level === 1) return "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30";
-  if (level === 2) return "bg-amber-500/20 text-amber-300 border border-amber-400/30";
-  if (level === 3) return "bg-amber-600/25 text-amber-200 border border-amber-400/40";
+  if (level === 1) return "bg-teal-500/20 text-teal-200 border border-teal-400/35";
+  if (level === 2) return "bg-yellow-500/20 text-yellow-200 border border-yellow-400/35";
+  if (level === 3) return "bg-orange-500/25 text-orange-200 border border-orange-400/40";
   return "bg-rose-500/25 text-rose-200 border border-rose-400/40";
 }
 

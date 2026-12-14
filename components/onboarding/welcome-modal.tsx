@@ -48,18 +48,24 @@ function getRiskGlyph(level: 1 | 2 | 3 | 4): {
   if (level === 1) {
     return {
       glyph: "●",
-      classes: "bg-emerald-50 text-emerald-800 ring-emerald-600/20",
+      classes: "bg-teal-50 text-teal-900 ring-teal-600/25",
     };
   }
-  if (level === 4) {
+  if (level === 2) {
     return {
-      glyph: "◆",
-      classes: "bg-rose-50 text-rose-800 ring-rose-600/20",
+      glyph: "■",
+      classes: "bg-yellow-50 text-yellow-950 ring-yellow-500/35",
+    };
+  }
+  if (level === 3) {
+    return {
+      glyph: "▲",
+      classes: "bg-orange-50 text-orange-950 ring-orange-600/30",
     };
   }
   return {
-    glyph: "▲",
-    classes: "bg-amber-50 text-amber-800 ring-amber-600/20",
+    glyph: "◆",
+    classes: "bg-rose-50 text-rose-900 ring-rose-600/25",
   };
 }
 
@@ -309,19 +315,19 @@ export default function WelcomeModal({
                   </p>
                   <div className="space-y-1 text-[11px] font-normal text-slate-600">
                     <div>
-                      <strong className="font-mono text-emerald-700">L1</strong>{" "}
+                      <strong className="font-mono text-teal-700">● L1</strong>{" "}
                       {t.onboarding.riskL1}
                     </div>
                     <div>
-                      <strong className="font-mono text-amber-700">L2</strong>{" "}
+                      <strong className="font-mono text-yellow-700">■ L2</strong>{" "}
                       {t.onboarding.riskL2}
                     </div>
                     <div>
-                      <strong className="font-mono text-amber-800">L3</strong>{" "}
+                      <strong className="font-mono text-orange-700">▲ L3</strong>{" "}
                       {t.onboarding.riskL3}
                     </div>
                     <div>
-                      <strong className="font-mono text-rose-700">L4</strong>{" "}
+                      <strong className="font-mono text-rose-700">◆ L4</strong>{" "}
                       {t.onboarding.riskL4}
                     </div>
                   </div>
@@ -341,7 +347,10 @@ export default function WelcomeModal({
       </div>
 
       {/* Bottom Utility Bar */}
-      <div className="relative z-10 flex items-center justify-center px-6 py-5 sm:px-10 sm:py-6">
+      <div className="relative z-10 flex flex-col items-center gap-2.5 px-6 py-5 sm:px-10 sm:py-6">
+        <p className="text-[11px] text-center text-[#021B43]/60 max-w-md leading-snug">
+          {t.disclaimer.onboardingNote}
+        </p>
         <button
           id="welcome-skip-btn"
           type="button"

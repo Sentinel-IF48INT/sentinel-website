@@ -63,6 +63,7 @@ type RiskCategory = "LOW" | "ELEVATED" | "CRITICAL";
 interface SafetyAlert {
   id: string;
   alertId?: number;
+  riskLevel?: 1 | 2 | 3 | 4;
   severity: "INFO" | "WARNING" | "CRITICAL";
   title: string;
   date: string;
@@ -124,6 +125,7 @@ const INITIAL_WHITELIST_DB: Destination[] = DESTINATION_CATALOG.map((entry) => (
     {
       id: `${entry.slug}-${entry.alert.alertId}`,
       alertId: entry.alert.alertId,
+      riskLevel: entry.riskLevel,
       severity: entry.alert.severity,
       title: entry.alert.title,
       date: entry.alert.date,
@@ -164,6 +166,7 @@ export default function SentinelPlatform({
   const [invalidQuery, setInvalidQuery] = useState<string | null>(null);
   const [searching, setSearching] = useState<boolean>(false);
   const [searchSource, setSearchSource] = useState<string | null>(null);
+  const [disclaimerOpen, setDisclaimerOpen] = useState<boolean>(false);
   const searchRequestId = useRef<number>(0);
   const [sessionUser, setSessionUser] = useState<SessionUser | null>(initialSessionUser);
   const [loginOpen, setLoginOpen] = useState<boolean>(false);
@@ -174,9 +177,10 @@ export default function SentinelPlatform({
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState<string>("");
   const [watchlistOpen, setWatchlistOpen] = useState<boolean>(false);
-  const [riskFilter, setRiskFilter] = useState<"ALL" | RiskCategory>("ALL");
+  const [riskFilter, setRiskFilter] = useState<"ALL" | 1 | 2 | 3 | 4>("ALL");
   const [riskGuideOpen, setRiskGuideOpen] = useState<boolean>(false);
   const [mapRiskGuideOpen, setMapRiskGuideOpen] = useState<boolean>(false);
+  const [feedGuideOpen, setFeedGuideOpen] = useState<boolean>(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [syncingFeeds, setSyncingFeeds] = useState<boolean>(false);
   const [newSourceName, setNewSourceName] = useState<string>("");
@@ -313,6 +317,7 @@ export default function SentinelPlatform({
             const effectiveLevel = ov?.riskLevel ?? live?.riskLevel ?? c.riskLevel;
             const liveAlerts: SafetyAlert[] = (live?.liveBulletins ?? []).map((lb) => ({
               id: lb.id,
+              riskLevel: lb.riskLevel,
               severity: lb.severity,
               title: lb.title,
               date: lb.date,
@@ -323,6 +328,9 @@ export default function SentinelPlatform({
               verifiedAt: lb.verifiedAt,
             }));
             const existingNonLive = c.alerts.filter((a) => !a.id.startsWith("live-"));
+            const mergedAlerts = [...existingNonLive, ...liveAlerts].sort(
+              (a, b) => (b.riskLevel ?? 1) - (a.riskLevel ?? 1),
+            );
             return {
               ...c,
               riskLevel: effectiveLevel,
@@ -333,7 +341,7 @@ export default function SentinelPlatform({
               lastUpdated: live?.lastUpdated ?? c.lastUpdated,
               feedStatus: live?.feedStatus ?? c.feedStatus,
               sources: live?.sources ?? c.sources,
-              alerts: [...existingNonLive, ...liveAlerts],
+              alerts: mergedAlerts,
               requiredDocuments:
                 live?.requiredDocuments ??
                 getRequiredDocumentsForCountry(c.id, effectiveLevel),
@@ -438,6 +446,7 @@ export default function SentinelPlatform({
       alerts: profile.activeAlerts.map((a) => ({
         id: a.id ?? `${slug}-${a.alertId}`,
         alertId: a.alertId,
+        riskLevel: a.riskLevel,
         severity: a.severity,
         title: a.title,
         date: a.date,
@@ -705,6 +714,7 @@ export default function SentinelPlatform({
             if (!ov) return c;
             const liveAlerts: SafetyAlert[] = (ov.liveBulletins ?? []).map((lb) => ({
               id: lb.id,
+              riskLevel: lb.riskLevel,
               severity: lb.severity,
               title: lb.title,
               date: lb.date,
@@ -715,6 +725,9 @@ export default function SentinelPlatform({
               verifiedAt: lb.verifiedAt,
             }));
             const existingNonLive = c.alerts.filter((a) => !a.id.startsWith("live-"));
+            const mergedAlerts = [...existingNonLive, ...liveAlerts].sort(
+              (a, b) => (b.riskLevel ?? 1) - (a.riskLevel ?? 1),
+            );
             return {
               ...c,
               riskLevel: ov.riskLevel,
@@ -724,7 +737,7 @@ export default function SentinelPlatform({
               lastUpdated: ov.lastUpdated,
               feedStatus: ov.feedStatus,
               sources: ov.sources,
-              alerts: [...existingNonLive, ...liveAlerts],
+              alerts: mergedAlerts,
               requiredDocuments: getRequiredDocumentsForCountry(c.id, ov.riskLevel),
             };
           }),
@@ -957,37 +970,57 @@ export default function SentinelPlatform({
         code: "L1",
         sub: t.risk.l1Sub,
         bannerBg:
-          "bg-gradient-to-br from-emerald-50/60 via-white/45 to-teal-50/50 backdrop-blur-2xl ring-1 ring-emerald-500/25 border border-white/75 border-l-4 border-l-emerald-600 shadow-[0_14px_38px_-10px_rgba(0,150,138,0.16)] text-slate-900",
-        iconWrap: "bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm shadow-emerald-600/25",
+          "bg-gradient-to-br from-teal-50/65 via-white/45 to-emerald-50/50 backdrop-blur-2xl ring-1 ring-teal-500/25 border border-white/75 border-l-4 border-l-teal-600 shadow-[0_14px_38px_-10px_rgba(13,148,136,0.16)] text-slate-900",
+        iconWrap: "bg-gradient-to-br from-teal-500 to-teal-700 text-white shadow-sm shadow-teal-600/25",
         badgeBg:
-          "bg-emerald-100/90 text-emerald-900 ring-1 ring-emerald-600/20",
-        subText: "text-emerald-800",
-        pinBg: "bg-emerald-500 border-white",
+          "bg-teal-100/90 text-teal-950 ring-1 ring-teal-600/25",
+        subText: "text-teal-800",
+        pinBg: "bg-teal-600 border-white",
         chipIdle:
-          "bg-white/50 backdrop-blur-md text-slate-800 ring-1 ring-white/75 hover:bg-emerald-50/75 hover:text-emerald-950 hover:ring-emerald-300",
+          "bg-white/50 backdrop-blur-md text-slate-800 ring-1 ring-white/75 hover:bg-teal-50/75 hover:text-teal-950 hover:ring-teal-300",
         chipActive:
-          "bg-gradient-to-r from-emerald-600 to-teal-600 text-white ring-2 ring-emerald-600/30 shadow-sm",
-        chipCode: "text-emerald-700",
+          "bg-gradient-to-r from-teal-600 to-emerald-600 text-white ring-2 ring-teal-600/30 shadow-sm",
+        chipCode: "text-teal-700",
         Icon: ShieldCheck,
       };
     }
-    if (level === 2 || level === 3) {
+    if (level === 2) {
+      return {
+        glyph: "■",
+        badge: t.risk.l2Badge,
+        code: "L2",
+        sub: t.risk.l2Sub,
+        bannerBg:
+          "bg-gradient-to-br from-yellow-50/70 via-white/45 to-amber-50/45 backdrop-blur-2xl ring-1 ring-yellow-500/35 border border-white/75 border-l-4 border-l-yellow-500 shadow-[0_14px_38px_-10px_rgba(234,179,8,0.18)] text-slate-900",
+        iconWrap: "bg-gradient-to-br from-yellow-400 to-amber-500 text-slate-950 shadow-sm shadow-yellow-500/25",
+        badgeBg: "bg-yellow-100/95 text-yellow-950 ring-1 ring-yellow-600/30",
+        subText: "text-yellow-900",
+        pinBg: "bg-yellow-500 border-white",
+        chipIdle:
+          "bg-white/50 backdrop-blur-md text-slate-800 ring-1 ring-white/75 hover:bg-yellow-50/85 hover:text-yellow-950 hover:ring-yellow-400",
+        chipActive:
+          "bg-gradient-to-r from-yellow-500 to-amber-500 text-slate-950 ring-2 ring-yellow-500/35 shadow-sm",
+        chipCode: "text-yellow-700",
+        Icon: AlertTriangle,
+      };
+    }
+    if (level === 3) {
       return {
         glyph: "▲",
-        badge: level === 2 ? t.risk.l2Badge : t.risk.l3Badge,
-        code: `L${level}`,
-        sub: level === 2 ? t.risk.l2Sub : t.risk.l3Sub,
+        badge: t.risk.l3Badge,
+        code: "L3",
+        sub: t.risk.l3Sub,
         bannerBg:
-          "bg-gradient-to-br from-amber-50/60 via-white/45 to-orange-50/45 backdrop-blur-2xl ring-1 ring-amber-500/30 border border-white/75 border-l-4 border-l-amber-500 shadow-[0_14px_38px_-10px_rgba(245,158,11,0.18)] text-slate-900",
-        iconWrap: "bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-sm shadow-amber-500/25",
-        badgeBg: "bg-amber-100/90 text-amber-900 ring-1 ring-amber-600/25",
-        subText: "text-amber-800",
-        pinBg: "bg-amber-500 border-white",
+          "bg-gradient-to-br from-orange-50/65 via-white/45 to-amber-50/45 backdrop-blur-2xl ring-1 ring-orange-500/35 border border-white/75 border-l-4 border-l-orange-600 shadow-[0_14px_38px_-10px_rgba(234,88,12,0.18)] text-slate-900",
+        iconWrap: "bg-gradient-to-br from-orange-500 to-orange-700 text-white shadow-sm shadow-orange-600/25",
+        badgeBg: "bg-orange-100/90 text-orange-950 ring-1 ring-orange-600/30",
+        subText: "text-orange-800",
+        pinBg: "bg-orange-600 border-white",
         chipIdle:
-          "bg-white/50 backdrop-blur-md text-slate-800 ring-1 ring-white/75 hover:bg-amber-50/80 hover:text-amber-950 hover:ring-amber-300",
+          "bg-white/50 backdrop-blur-md text-slate-800 ring-1 ring-white/75 hover:bg-orange-50/85 hover:text-orange-950 hover:ring-orange-400",
         chipActive:
-          "bg-gradient-to-r from-amber-500 to-orange-500 text-white ring-2 ring-amber-500/30 shadow-sm",
-        chipCode: "text-amber-700",
+          "bg-gradient-to-r from-orange-600 to-orange-500 text-white ring-2 ring-orange-600/30 shadow-sm",
+        chipCode: "text-orange-700",
         Icon: AlertTriangle,
       };
     }
@@ -999,7 +1032,7 @@ export default function SentinelPlatform({
       bannerBg:
         "bg-gradient-to-br from-rose-50/60 via-white/45 to-red-50/45 backdrop-blur-2xl ring-1 ring-rose-500/30 border border-white/75 border-l-4 border-l-rose-600 shadow-[0_14px_38px_-10px_rgba(225,29,72,0.18)] text-slate-900",
       iconWrap: "bg-gradient-to-br from-rose-600 to-red-700 text-white shadow-sm shadow-rose-600/25",
-      badgeBg: "bg-rose-100/90 text-rose-900 ring-1 ring-rose-600/25",
+      badgeBg: "bg-rose-100/90 text-rose-950 ring-1 ring-rose-600/25",
       subText: "text-rose-800",
       pinBg: "bg-rose-600 border-white",
       chipIdle:
@@ -1016,7 +1049,7 @@ export default function SentinelPlatform({
   const filteredCountries =
     riskFilter === "ALL"
       ? countries
-      : countries.filter((c) => c.riskCategory === riskFilter);
+      : countries.filter((c) => c.riskLevel === riskFilter);
 
   return (
     <div className="min-h-screen sentinel-mesh-bg text-slate-900 font-sans antialiased pb-24 md:pb-10">
@@ -1324,33 +1357,48 @@ export default function SentinelPlatform({
                 </div>
               </div>
 
-              {/* Risk Band Filter Pills (Geopolitical Threat Triage) */}
+              {/* Risk Level Filter Pills (L1–L4 Geopolitical Threat Triage) */}
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                 {(
                   [
-                    { key: "ALL", label: `All (${countries.length})` },
                     {
-                      key: "LOW",
-                      label: `● Low (${countries.filter((c) => c.riskCategory === "LOW").length})`,
+                      key: "ALL",
+                      label: `${isId ? "Semua" : "All"} (${countries.length})`,
+                      idleClass: "bg-slate-100/80 text-slate-600 hover:bg-slate-200/70",
+                      activeClass: "bg-[#021B43] text-white shadow-xs",
                     },
                     {
-                      key: "ELEVATED",
-                      label: `▲ Elevated (${countries.filter((c) => c.riskCategory === "ELEVATED").length})`,
+                      key: 1,
+                      label: `● L1 ${isId ? "Risiko Rendah" : "Low Risk"} (${countries.filter((c) => c.riskLevel === 1).length})`,
+                      idleClass: "bg-teal-50/90 text-teal-900 ring-1 ring-teal-600/20 hover:bg-teal-100/80",
+                      activeClass: "bg-teal-700 text-white shadow-xs",
                     },
                     {
-                      key: "CRITICAL",
-                      label: `◆ Critical (${countries.filter((c) => c.riskCategory === "CRITICAL").length})`,
+                      key: 2,
+                      label: `■ L2 ${isId ? "Waspada" : "Caution"} (${countries.filter((c) => c.riskLevel === 2).length})`,
+                      idleClass: "bg-yellow-50/90 text-yellow-950 ring-1 ring-yellow-500/35 hover:bg-yellow-100/80",
+                      activeClass: "bg-yellow-500 text-slate-950 shadow-xs",
+                    },
+                    {
+                      key: 3,
+                      label: `▲ L3 ${isId ? "Waspada Tinggi" : "High Caution"} (${countries.filter((c) => c.riskLevel === 3).length})`,
+                      idleClass: "bg-orange-50/90 text-orange-950 ring-1 ring-orange-600/25 hover:bg-orange-100/80",
+                      activeClass: "bg-orange-600 text-white shadow-xs",
+                    },
+                    {
+                      key: 4,
+                      label: `◆ L4 ${isId ? "Kritis" : "Critical"} (${countries.filter((c) => c.riskLevel === 4).length})`,
+                      idleClass: "bg-rose-50/90 text-rose-950 ring-1 ring-rose-600/20 hover:bg-rose-100/80",
+                      activeClass: "bg-rose-600 text-white shadow-xs",
                     },
                   ] as const
                 ).map((tab) => (
                   <button
-                    key={tab.key}
+                    key={String(tab.key)}
                     type="button"
                     onClick={() => setRiskFilter(tab.key)}
                     className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-all ${
-                      riskFilter === tab.key
-                        ? "bg-[#021B43] text-white shadow-xs"
-                        : "bg-slate-100/80 text-slate-600 hover:bg-slate-200/70"
+                      riskFilter === tab.key ? tab.activeClass : tab.idleClass
                     }`}
                   >
                     {tab.label}
@@ -1376,7 +1424,7 @@ export default function SentinelPlatform({
                   className="rounded-2xl bg-white/85 backdrop-blur-md p-3.5 ring-1 ring-slate-200/80 text-xs text-slate-700 grid grid-cols-1 sm:grid-cols-2 gap-2"
                 >
                   <div className="flex items-start gap-2">
-                    <span className="font-mono text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-md ring-1 ring-emerald-600/20 shrink-0">
+                    <span className="font-mono text-[11px] font-semibold text-teal-800 bg-teal-50 px-1.5 py-0.5 rounded-md ring-1 ring-teal-600/25 shrink-0">
                       ● L1
                     </span>
                     <span>
@@ -1385,25 +1433,27 @@ export default function SentinelPlatform({
                     </span>
                   </div>
                   <div className="flex items-start gap-2">
-                    <span className="font-mono text-[11px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded-md ring-1 ring-amber-600/20 shrink-0">
-                      ▲ L2
+                    <span className="font-mono text-[11px] font-semibold text-yellow-900 bg-yellow-50 px-1.5 py-0.5 rounded-md ring-1 ring-yellow-500/35 shrink-0">
+                      ■ L2
                     </span>
                     <span>
-                      <strong className="text-slate-900">Elevated</strong> —
-                      Exercise increased caution.
+                      <strong className="text-slate-900">
+                        {isId ? "Waspada" : "Caution"}
+                      </strong>{" "}
+                      — {t.risk.guideL2.replace(/^[^—]+—\s*/, "")}
                     </span>
                   </div>
                   <div className="flex items-start gap-2">
-                    <span className="font-mono text-[11px] font-semibold text-amber-800 bg-amber-100/80 px-1.5 py-0.5 rounded-md ring-1 ring-amber-600/25 shrink-0">
+                    <span className="font-mono text-[11px] font-semibold text-orange-900 bg-orange-50 px-1.5 py-0.5 rounded-md ring-1 ring-orange-600/30 shrink-0">
                       ▲ L3
                     </span>
                     <span>
-                      <strong className="text-slate-900">Elevated</strong> —
+                      <strong className="text-slate-900">High Caution</strong> —
                       Reconsider non-essential travel.
                     </span>
                   </div>
                   <div className="flex items-start gap-2">
-                    <span className="font-mono text-[11px] font-semibold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded-md ring-1 ring-rose-600/20 shrink-0">
+                    <span className="font-mono text-[11px] font-semibold text-rose-800 bg-rose-50 px-1.5 py-0.5 rounded-md ring-1 ring-rose-600/25 shrink-0">
                       ◆ L4
                     </span>
                     <span>
@@ -1534,19 +1584,22 @@ export default function SentinelPlatform({
               >
                 <Compass className="size-3.5" /> {t.platform.resetView}
               </button>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-50/90 text-emerald-900 ring-1 ring-emerald-600/20">
-                <span className="text-emerald-600 text-[10px]">●</span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-teal-50/90 text-teal-950 ring-1 ring-teal-600/25">
+                <span className="text-teal-600 text-[10px]">●</span>
                 <span className="font-mono text-[11px] font-semibold">L1</span>
                 {isId ? "Risiko Rendah" : "Low Risk"}
               </span>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-50/90 text-amber-900 ring-1 ring-amber-600/20">
-                <span className="text-amber-600 text-[10px]">▲</span>
-                <span className="font-mono text-[11px] font-semibold">
-                  L2–L3
-                </span>
-                {isId ? "Waspada" : "Elevated"}
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-yellow-50/90 text-yellow-950 ring-1 ring-yellow-500/35">
+                <span className="text-yellow-600 text-[10px]">■</span>
+                <span className="font-mono text-[11px] font-semibold">L2</span>
+                {isId ? "Waspada" : "Caution"}
               </span>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-rose-50/90 text-rose-900 ring-1 ring-rose-600/20">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-orange-50/90 text-orange-950 ring-1 ring-orange-600/30">
+                <span className="text-orange-600 text-[10px]">▲</span>
+                <span className="font-mono text-[11px] font-semibold">L3</span>
+                {isId ? "Waspada Tinggi" : "High Caution"}
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-rose-50/90 text-rose-950 ring-1 ring-rose-600/25">
                 <span className="text-rose-600 text-[10px]">◆</span>
                 <span className="font-mono text-[11px] font-semibold">L4</span>
                 {isId ? "Kritis" : "Critical"}
@@ -1572,19 +1625,19 @@ export default function SentinelPlatform({
               className="rounded-2xl bg-white/85 backdrop-blur-md p-3.5 ring-1 ring-slate-200/80 text-xs text-slate-700 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"
             >
               <div>
-                <span className="font-mono font-semibold text-emerald-700">
+                <span className="font-mono font-semibold text-teal-700">
                   ● L1 —
                 </span>{" "}
                 {t.risk.guideL1}
               </div>
               <div>
-                <span className="font-mono font-semibold text-amber-700">
-                  ▲ L2 —
+                <span className="font-mono font-semibold text-yellow-700">
+                  ■ L2 —
                 </span>{" "}
                 {t.risk.guideL2}
               </div>
               <div>
-                <span className="font-mono font-semibold text-amber-800">
+                <span className="font-mono font-semibold text-orange-700">
                   ▲ L3 —
                 </span>{" "}
                 {t.risk.guideL3}
@@ -1643,12 +1696,38 @@ export default function SentinelPlatform({
               </button>
               <button
                 type="button"
-                onClick={() => mapRef.current?.resetNorthPitch({ duration: 600 })}
+                onClick={() => {
+                  const map = mapRef.current;
+                  if (map) {
+                    const currentBearing = Math.abs(map.getBearing());
+                    const currentPitch = Math.abs(map.getPitch());
+                    const currentCenter = map.getCenter();
+                    if (
+                      mapProjection === "globe" &&
+                      currentBearing < 0.5 &&
+                      currentPitch < 0.5 &&
+                      Math.abs(currentCenter.lat) > 5
+                    ) {
+                      map.easeTo({
+                        center: [currentCenter.lng, 0],
+                        bearing: 0,
+                        pitch: 0,
+                        duration: 600,
+                      });
+                    } else {
+                      map.easeTo({ bearing: 0, pitch: 0, duration: 600 });
+                    }
+                  }
+                  setViewport((prev) => ({ ...prev, bearing: 0, pitch: 0 }));
+                }}
                 aria-label={isId ? "Reset arah utara" : "Reset north orientation"}
                 title={isId ? "Reset arah utara" : "Reset north"}
                 className="flex size-8 items-center justify-center rounded-full bg-[#021B43]/80 backdrop-blur-md text-white border border-white/15 shadow-lg transition hover:bg-[#021B43] cursor-pointer"
               >
-                <Compass className="size-3.5 text-teal-300" />
+                <Compass
+                  className="size-3.5 text-teal-300 transition-transform duration-200"
+                  style={{ transform: `rotate(${-viewport.bearing}deg)` }}
+                />
               </button>
               <button
                 type="button"
@@ -1723,26 +1802,90 @@ export default function SentinelPlatform({
                         {t.platform.lastUpdated}: {formatUpdatedLabel(activeCountry.lastUpdated)}
                       </span>
                     </span>
-                    <span
-                      className={`font-mono text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ${
-                        activeCountry.feedStatus === "live"
-                          ? "bg-emerald-50 text-emerald-800 ring-emerald-600/25"
-                          : activeCountry.feedStatus === "cached"
-                            ? "bg-sky-50 text-sky-800 ring-sky-600/25"
-                            : "bg-white/70 text-slate-600 ring-slate-300/80"
-                      }`}
-                    >
-                      {activeCountry.feedStatus === "live"
-                        ? isId
-                          ? "API Risiko Langsung"
-                          : "Live Risk API"
-                        : activeCountry.feedStatus === "cached"
+                    <span className="relative inline-flex items-center gap-1">
+                      <span
+                        className={`font-mono text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ${
+                          activeCountry.feedStatus === "live"
+                            ? "bg-emerald-50 text-emerald-800 ring-emerald-600/25"
+                            : activeCountry.feedStatus === "cached"
+                              ? "bg-sky-50 text-sky-800 ring-sky-600/25"
+                              : "bg-white/70 text-slate-600 ring-slate-300/80"
+                        }`}
+                      >
+                        {activeCountry.feedStatus === "live"
                           ? isId
-                            ? "Feed API Ter-cache"
-                            : "Cached API Feed"
-                          : isId
-                            ? "Data Terkurasi"
-                            : "Curated Seed"}
+                            ? "API Risiko Langsung"
+                            : "Live Risk API"
+                          : activeCountry.feedStatus === "cached"
+                            ? isId
+                              ? "Feed API Ter-cache"
+                              : "Cached API Feed"
+                            : isId
+                              ? "Data Terkurasi"
+                              : "Curated Seed"}
+                      </span>
+                      <button
+                        type="button"
+                        aria-expanded={feedGuideOpen}
+                        aria-controls="feed-status-guide"
+                        aria-label={
+                          isId
+                            ? "Penjelasan status feed langsung dan cache"
+                            : "Explain live vs cached feed status"
+                        }
+                        title={
+                          isId
+                            ? "Apa arti Live vs Cached Feed?"
+                            : "What does Live vs Cached Feed mean?"
+                        }
+                        onClick={() => setFeedGuideOpen((v) => !v)}
+                        className="inline-flex size-4 items-center justify-center rounded-full bg-white/85 text-[10px] font-bold text-slate-600 ring-1 ring-slate-300/80 hover:bg-[#021B43] hover:text-white hover:ring-[#021B43] transition-colors cursor-pointer"
+                      >
+                        ?
+                      </button>
+                      {feedGuideOpen && (
+                        <div
+                          id="feed-status-guide"
+                          role="region"
+                          aria-label={
+                            isId ? "Status Sinkronisasi Feed" : "Feed Sync Status Guide"
+                          }
+                          className="absolute left-0 sm:left-auto sm:right-0 top-full mt-2 z-40 w-[min(20rem,calc(100vw-3rem))] rounded-2xl bg-white/95 backdrop-blur-xl p-3.5 pr-7 shadow-xl ring-1 ring-slate-200/90 text-xs text-slate-700 space-y-1.5"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setFeedGuideOpen(false)}
+                            aria-label={isId ? "Tutup" : "Close"}
+                            className="absolute top-2.5 right-2.5 rounded-md p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
+                          >
+                            <X className="size-3.5" />
+                          </button>
+                          <p className="leading-snug">
+                            <strong className="text-emerald-800">
+                              {isId ? "API Risiko Langsung" : "Live Risk API"}:
+                            </strong>{" "}
+                            {isId
+                              ? "Baru diambil dari API resmi pemerintah dan bencana multilateral."
+                              : "Freshly fetched from official government and multilateral hazard APIs."}
+                          </p>
+                          <p className="leading-snug">
+                            <strong className="text-sky-800">
+                              {isId ? "Feed API Ter-cache" : "Cached API Feed"}:
+                            </strong>{" "}
+                            {isId
+                              ? "Tetap data API langsung, disimpan sementara 1 jam agar cepat dan hemat kuota."
+                              : "Still live API data, cached for 1 hour for speed and rate limits."}
+                          </p>
+                          <p className="leading-snug">
+                            <strong className="text-slate-700">
+                              {isId ? "Data Terkurasi" : "Curated Seed"}:
+                            </strong>{" "}
+                            {isId
+                              ? "Data dasar saat feed langsung tidak tersedia atau belum cocok."
+                              : "Baseline data when live feeds are unavailable or have no match."}
+                          </p>
+                        </div>
+                      )}
                     </span>
                   </div>
                   <h3 className="text-xl font-bold tracking-tight text-slate-900">
@@ -2149,6 +2292,18 @@ export default function SentinelPlatform({
                     </div>
                   )}
                 </div>
+
+                <p className="font-sans text-[11px] leading-relaxed text-slate-600">
+                  {(localizedEmbassy.hotline.includes("[DEMO]") ||
+                    localizedEmbassy.address.includes("[DEMO]") ||
+                    localizedEmbassy.email.includes("[DEMO]") ||
+                    searchSource === "demo-seed") && (
+                    <span className="font-semibold text-amber-800">
+                      {t.disclaimer.demoContactWarning}{" "}
+                    </span>
+                  )}
+                  {t.disclaimer.kbriWarning}
+                </p>
               </div>
             </div>
 
@@ -2165,6 +2320,9 @@ export default function SentinelPlatform({
                     {isId
                       ? "Klik sumber di bawah untuk memverifikasi imbauan perjalanan langsung dari portal resmi pemerintah dan diplomatik."
                       : "Click any source below to verify travel advisories directly from government and diplomatic portals."}
+                  </p>
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    {t.disclaimer.sourcesNote}
                   </p>
                 </div>
                 <span className="font-mono text-[11px] text-slate-600 inline-flex items-center gap-1.5">
@@ -2412,6 +2570,248 @@ export default function SentinelPlatform({
             />
           </section>
         )}
+
+        {/* Methodology & Data Verification Transparency Section */}
+        <section
+          id="methodology-section"
+          aria-label={
+            isId
+              ? "Metodologi Sumber Data dan Penentuan Tingkat Risiko"
+              : "Data Sourcing and Risk Level Methodology"
+          }
+          className="sentinel-no-print sentinel-glass rounded-3xl p-6 sm:p-7 space-y-5"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200/60 pb-4">
+            <div className="space-y-1">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-teal-800 ring-1 ring-teal-600/20">
+                <ShieldCheck className="size-3" />
+                {isId ? "Transparansi & Verifikasi" : "Transparency & Verification"}
+              </span>
+              <h3 className="text-base sm:text-lg font-bold tracking-tight text-[#021B43]">
+                {isId
+                  ? "Dari mana kami mengambil informasi?"
+                  : "Where do we source our information?"}
+              </h3>
+              <p className="text-xs text-slate-600 max-w-3xl leading-relaxed">
+                {isId
+                  ? "Kami menjaga sumber kami tetap terbuka dan dapat ditelusuri agar Anda dapat memverifikasi setiap imbauan secara langsung."
+                  : "We keep our sources as open and traceable as possible so you can verify every advisory directly."}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {/* Left: Main Sources */}
+            <div className="rounded-2xl bg-white/55 backdrop-blur-md p-4 sm:p-5 ring-1 ring-white/80 space-y-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[#021B43]">
+                {isId ? "Sumber Utama Kami" : "Our Main Sources"}
+              </h4>
+              <ul className="space-y-2.5 text-xs text-slate-700">
+                <li className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="font-semibold text-slate-900">
+                        U.S. Department of State
+                      </p>
+                      <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 ring-1 ring-slate-200">
+                        {isId ? "Pemerintah" : "Government"}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600">
+                      {isId
+                        ? "Imbauan Level 1–4 dan ringkasan kondisi keamanan global."
+                        : "Level 1–4 consular advisories and country safety summaries."}
+                    </p>
+                  </div>
+                  <a
+                    href="https://travel.state.gov/content/travel/en/traveladvisories/traveladvisories.html"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#00968A] hover:underline shrink-0"
+                  >
+                    travel.state.gov <ExternalLink className="size-3" />
+                  </a>
+                </li>
+                <li className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="font-semibold text-slate-900">
+                        UK FCDO
+                      </p>
+                      <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 ring-1 ring-slate-200">
+                        {isId ? "Pemerintah" : "Government"}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600">
+                      {isId
+                        ? "Status pembatasan wilayah dan peringatan perjalanan nasional."
+                        : "Regional and nationwide travel restriction statuses."}
+                    </p>
+                  </div>
+                  <a
+                    href="https://www.gov.uk/foreign-travel-advice"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#00968A] hover:underline shrink-0"
+                  >
+                    gov.uk <ExternalLink className="size-3" />
+                  </a>
+                </li>
+                <li className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="font-semibold text-slate-900">
+                        Government of Canada
+                      </p>
+                      <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 ring-1 ring-slate-200">
+                        {isId ? "Pemerintah" : "Government"}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600">
+                      {isId
+                        ? "Indeks risiko Global Affairs Canada (4 tingkat kewaspadaan)."
+                        : "Global Affairs Canada 4-tier travel advisory index."}
+                    </p>
+                  </div>
+                  <a
+                    href="https://travel.gc.ca/travelling/advisories"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#00968A] hover:underline shrink-0"
+                  >
+                    travel.gc.ca <ExternalLink className="size-3" />
+                  </a>
+                </li>
+                <li className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="font-semibold text-slate-900">
+                        GDACS (UN / European Commission)
+                      </p>
+                      <span className="rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800 ring-1 ring-sky-200">
+                        Multilateral
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600">
+                      {isId
+                        ? "Peringatan bencana alam aktif (Oranye dan Merah)."
+                        : "Real-time Orange and Red natural disaster alerts."}
+                    </p>
+                  </div>
+                  <a
+                    href="https://www.gdacs.org/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#00968A] hover:underline shrink-0"
+                  >
+                    gdacs.org <ExternalLink className="size-3" />
+                  </a>
+                </li>
+                <li className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="font-semibold text-slate-900">
+                        Kemlu RI — Peduli WNI &amp; KBRI/KJRI
+                      </p>
+                      <span className="rounded-md bg-teal-50 px-1.5 py-0.5 text-[10px] font-semibold text-teal-800 ring-1 ring-teal-200">
+                        {isId ? "Pemerintah / Konsuler" : "Government / Consular"}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600">
+                      {isId
+                        ? "Kontak darurat perwakilan RI, protokol Lapor Diri, dan penyesuaian khusus WNI."
+                        : "Accredited KBRI/KJRI hotlines, Lapor Diri rules, and WNI-specific overrides."}
+                    </p>
+                  </div>
+                  <a
+                    href="https://peduliwni.kemlu.go.id/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#00968A] hover:underline shrink-0"
+                  >
+                    peduliwni.kemlu.go.id <ExternalLink className="size-3" />
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            {/* Right: Risk Levels */}
+            <div className="rounded-2xl bg-white/55 backdrop-blur-md p-4 sm:p-5 ring-1 ring-white/80 space-y-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[#021B43]">
+                {isId ? "Tingkat Risiko" : "Risk Levels"}
+              </h4>
+              <div className="space-y-2 text-xs">
+                <div className="rounded-xl bg-teal-50/90 px-3 py-2 ring-1 ring-teal-600/20 text-teal-950">
+                  <span className="font-mono font-bold">● L1 {isId ? "Risiko Rendah" : "Low Risk"}</span>
+                  <span className="text-teal-900/90">
+                    {" "}— {isId ? "Terapkan kewaspadaan normal." : "Exercise normal precautions."}
+                  </span>
+                </div>
+                <div className="rounded-xl bg-yellow-50/90 px-3 py-2 ring-1 ring-yellow-500/30 text-yellow-950">
+                  <span className="font-mono font-bold">■ L2 {isId ? "Waspada" : "Caution"}</span>
+                  <span className="text-yellow-950/90">
+                    {" "}— {isId ? "Tingkatkan kehati-hatian; asuransi perjalanan wajib." : "Exercise increased caution; travel insurance mandatory."}
+                  </span>
+                </div>
+                <div className="rounded-xl bg-orange-50/90 px-3 py-2 ring-1 ring-orange-600/25 text-orange-950">
+                  <span className="font-mono font-bold">▲ L3 {isId ? "Waspada Tinggi" : "High Caution"}</span>
+                  <span className="text-orange-950/90">
+                    {" "}— {isId ? "Pertimbangkan ulang perjalanan; wajib Lapor Diri." : "Reconsider non-essential travel; Lapor Diri required."}
+                  </span>
+                </div>
+                <div className="rounded-xl bg-rose-50/90 px-3 py-2 ring-1 ring-rose-600/20 text-rose-950">
+                  <span className="font-mono font-bold">◆ L4 {isId ? "Kritis" : "Critical"}</span>
+                  <span className="text-rose-950/90">
+                    {" "}— {isId ? "Jangan bepergian; disarankan koordinasi segera dengan KBRI." : "Do not travel; immediate coordination with KBRI is advised."}
+                  </span>
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-600 leading-relaxed pt-0.5">
+                {isId
+                  ? "Level ditetapkan berdasarkan tingkat bahaya tertinggi dari seluruh sumber aktif, atau penyesuaian terverifikasi admin/Kemlu RI."
+                  : "Levels are set using the highest severity across live sources, or an admin-verified Kemlu RI override."}
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-white/60 backdrop-blur-md px-4 py-3.5 ring-1 ring-white/80 text-xs space-y-0.5">
+            <p className="font-bold text-[#021B43]">
+              {isId ? "Perlu menghubungi kami?" : "Do you need to reach us?"}
+            </p>
+            <p className="text-[11px] text-slate-600">
+              {isId
+                ? "Untuk melaporkan informasi yang sudah usang, permintaan verifikasi sumber, dan lainnya, hubungi kami melalui email "
+                : "For reporting outdated advisories, source verification requests, and others, contact us via email "}
+              <a
+                href="mailto:support@sentinel.world"
+                className="font-mono font-semibold text-[#00968A] hover:underline select-all"
+              >
+                support@sentinel.world
+              </a>
+              .
+            </p>
+          </div>
+
+          <footer className="rounded-2xl bg-white/55 backdrop-blur-md px-4 py-3.5 ring-1 ring-slate-200/80 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="font-bold text-[#021B43] inline-flex items-center gap-1.5">
+                <Info className="size-3.5 text-[#00968A] shrink-0" />
+                <span>{t.disclaimer.footerTitle}</span>
+              </p>
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                {t.disclaimer.footerSummary}
+              </p>
+            </div>
+            <button
+              id="open-disclaimer-btn"
+              type="button"
+              onClick={() => setDisclaimerOpen(true)}
+              className="self-start sm:self-center shrink-0 rounded-xl bg-white hover:bg-slate-50 px-3 py-1.5 text-[11px] font-semibold text-[#021B43] ring-1 ring-slate-200/90 shadow-2xs transition-colors"
+            >
+              {t.disclaimer.readFull}
+            </button>
+          </footer>
+        </section>
       </main>
 
       {/* Non-Disruptive Floating Watchlist Sidebar (Overlay, zero widget reflow) */}
@@ -2572,6 +2972,64 @@ export default function SentinelPlatform({
                 : "Synchronized with MapLibre GL markers"}
             </p>
           </aside>
+        </div>
+      )}
+
+      {/* Full Geopolitical & Travel Safety Disclaimer Modal */}
+      {disclaimerOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="disclaimer-modal-title"
+          className="sentinel-no-print fixed inset-0 z-50 flex items-center justify-center bg-[#021B43]/35 backdrop-blur-xs p-4 animate-in fade-in duration-150"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setDisclaimerOpen(false);
+          }}
+        >
+          <div className="w-full max-w-xl max-h-[85vh] flex flex-col rounded-3xl bg-[#f7f4ec]/95 backdrop-blur-2xl border border-white/80 shadow-2xl overflow-hidden">
+            <div className="flex items-start justify-between gap-3 px-6 py-4 border-b border-slate-200/70">
+              <div>
+                <h2
+                  id="disclaimer-modal-title"
+                  className="text-base font-bold tracking-tight text-[#021B43] flex items-center gap-2"
+                >
+                  <Info className="size-4 text-[#00968A] shrink-0" />
+                  <span>{t.disclaimer.modalTitle}</span>
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  {t.disclaimer.modalSubtitle}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDisclaimerOpen(false)}
+                aria-label={t.disclaimer.close}
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-white hover:text-slate-900 transition-colors shrink-0"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <div className="overflow-y-auto px-6 py-4 space-y-3.5 text-xs text-slate-700 leading-relaxed">
+              {t.disclaimer.sections.map((section) => (
+                <div
+                  key={section.heading}
+                  className="rounded-2xl bg-white/70 p-3.5 ring-1 ring-slate-200/70 space-y-1"
+                >
+                  <h3 className="font-bold text-[#021B43]">{section.heading}</h3>
+                  <p className="text-slate-600">{section.body}</p>
+                </div>
+              ))}
+            </div>
+            <div className="px-6 py-3.5 border-t border-slate-200/70 flex justify-end bg-white/40">
+              <button
+                type="button"
+                onClick={() => setDisclaimerOpen(false)}
+                className="rounded-xl bg-[#021B43] hover:bg-[#032863] text-white px-4 py-2 text-xs font-semibold transition-colors"
+              >
+                {t.disclaimer.close}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

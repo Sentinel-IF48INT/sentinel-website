@@ -219,17 +219,17 @@ export function DocumentChecklist({
     ? riskLevel === 1
       ? "● Tingkat 1 — Risiko Rendah (Kewaspadaan Normal)"
       : riskLevel === 2
-        ? "▲ Tingkat 2 — Risiko Waspada (Tingkatkan Kehati-hatian)"
+        ? "■ Tingkat 2 — Waspada (Tingkatkan Kehati-hatian)"
         : riskLevel === 3
-          ? "▲ Tingkat 3 — Risiko Tinggi (Pertimbangkan Ulang Perjalanan)"
-          : "◆ Tingkat 4 — Risiko Kritis (Jangan Bepergian)"
+          ? "▲ Tingkat 3 — Waspada Tinggi (Pertimbangkan Ulang Perjalanan)"
+          : "◆ Tingkat 4 — Kritis (Jangan Bepergian)"
     : riskLevel === 1
       ? "● Level 1 — Low Risk (Exercise Normal Precautions)"
       : riskLevel === 2
-        ? "▲ Level 2 — Elevated Risk (Exercise Increased Caution)"
+        ? "■ Level 2 — Caution (Exercise Increased Caution)"
         : riskLevel === 3
-          ? "▲ Level 3 — Elevated Risk (Reconsider Travel)"
-          : "◆ Level 4 — Critical Risk (Do Not Travel)";
+          ? "▲ Level 3 — High Caution (Reconsider Travel)"
+          : "◆ Level 4 — Critical (Do Not Travel)";
 
   const categoryLabel = (cat: RequiredDocumentItem["category"]) => {
     if (!isId) return cat;

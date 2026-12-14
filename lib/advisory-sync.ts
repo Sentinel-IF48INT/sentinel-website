@@ -81,7 +81,7 @@ interface StateDeptAdvisoryItem {
 
 interface CanadaCountryEntry {
   "advisory-state"?: number;
-  "date-published"?: { gmt?: string };
+  "date-published"?: { asp?: string; date?: string; gmt?: string };
   eng?: {
     name?: string;
     "advisory-text"?: string;
@@ -113,6 +113,7 @@ interface UkFcdoResponse {
 }
 
 interface AdvisoryCacheState {
+  version?: number;
   overlays: Map<string, LiveCountryOverlay>;
   stateDeptItems: StateDeptAdvisoryItem[];
   canadaEntries: Record<string, CanadaCountryEntry>;
@@ -122,8 +123,9 @@ interface AdvisoryCacheState {
   feedStatus: "live" | "cached" | "seed";
 }
 
+const CACHE_SCHEMA_VERSION = 2;
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
-const FETCH_TIMEOUT_MS = 5000;
+const FETCH_TIMEOUT_MS = 8000;
 
 /** Verified UK FCDO URL slugs for the 20 curated destinations (GBR excluded: domestic). */
 const UK_GOV_SLUGS: Record<string, string> = {
@@ -182,6 +184,7 @@ declare global {
 function getCache(): AdvisoryCacheState {
   if (!globalThis.__sentinelAdvisoryCache) {
     globalThis.__sentinelAdvisoryCache = {
+      version: CACHE_SCHEMA_VERSION,
       overlays: new Map(),
       stateDeptItems: [],
       canadaEntries: {},
@@ -367,6 +370,7 @@ export async function syncAllAdvisories(force = false): Promise<{
   const cache = getCache();
   const isFresh =
     !force &&
+    cache.version === CACHE_SCHEMA_VERSION &&
     cache.overlays.size > 0 &&
     Date.now() - cache.fetchedAtMs < CACHE_TTL_MS;
 
@@ -380,22 +384,40 @@ export async function syncAllAdvisories(force = false): Promise<{
 
   const nowIso = new Date().toISOString();
 
-  const [stateRes, canadaRes, gdacsRes] = await Promise.allSettled([
-    fetch("https://cadataapi.state.gov/api/TravelAdvisories", {
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      headers: { Accept: "application/json" },
-    }),
-    fetch("https://data.international.gc.ca/travel-voyage/index-alpha-eng.json", {
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      headers: { Accept: "application/json" },
-    }),
-    fetch("https://www.gdacs.org/gdacsapi/api/events/geteventlist/MAP", {
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      headers: { Accept: "application/json" },
-    }),
-  ]);
+  const [stateRes, canadaRes, gdacsRes, ukResults] = await Promise.all([
+    Promise.allSettled([
+      fetch("https://cadataapi.state.gov/api/TravelAdvisories", {
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        headers: { Accept: "application/json" },
+      }),
+      fetch("https://data.international.gc.ca/travel-voyage/index-alpha-eng.json", {
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        headers: { Accept: "application/json" },
+      }),
+      fetch("https://www.gdacs.org/gdacsapi/api/events/geteventlist/MAP", {
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        headers: { Accept: "application/json" },
+      }),
+    ]).then(([s, c, g]) => [s, c, g] as const),
+    Promise.allSettled(
+      DESTINATION_CATALOG.map(async (entry) => ({
+        slug: entry.slug,
+        data: await fetchUkFcdoSource(entry),
+      })),
+    ),
+  ]).then(([[s, c, g], uk]) => [s, c, g, uk] as const);
 
+  const ukBySlug = new Map<
+    string,
+    NonNullable<Awaited<ReturnType<typeof fetchUkFcdoSource>>>
+  >();
   let anyLiveSuccess = false;
+  for (const r of ukResults) {
+    if (r.status === "fulfilled" && r.value.data) {
+      ukBySlug.set(r.value.slug, r.value.data);
+      anyLiveSuccess = true;
+    }
+  }
 
   if (stateRes.status === "fulfilled" && stateRes.value.ok) {
     try {
@@ -505,6 +527,14 @@ export async function syncAllAdvisories(force = false): Promise<{
     const sources: VerificationSource[] = [];
     const liveBulletins: LiveBulletinItem[] = [];
     let latestUpdatedIso = entry.lastUpdated;
+    const updateLatestTimestamp = (candidateIso?: string) => {
+      if (!candidateIso) return;
+      const candidateMs = new Date(candidateIso).getTime();
+      const currentMs = new Date(latestUpdatedIso).getTime();
+      if (!Number.isNaN(candidateMs) && (Number.isNaN(currentMs) || candidateMs > currentMs)) {
+        latestUpdatedIso = new Date(candidateMs).toISOString();
+      }
+    };
 
     if (stateMatch) {
       const stateLevel = stateMatch.Title
@@ -513,7 +543,7 @@ export async function syncAllAdvisories(force = false): Promise<{
       const stateUpdated = stateMatch.Updated
         ? new Date(stateMatch.Updated).toISOString()
         : nowIso;
-      latestUpdatedIso = stateUpdated;
+      updateLatestTimestamp(stateUpdated);
       const stateUrl =
         stateMatch.Link ??
         "https://travel.state.gov/content/travel/en/traveladvisories/traveladvisories.html";
@@ -568,9 +598,14 @@ export async function syncAllAdvisories(force = false): Promise<{
       const canadaUrl = canadaSlug
         ? `https://travel.gc.ca/destinations/${canadaSlug}`
         : "https://travel.gc.ca/travelling/advisories";
-      const canadaPublished = canadaMatch["date-published"]?.gmt
-        ? new Date(canadaMatch["date-published"].gmt).toISOString()
+      const rawCanadaDate =
+        canadaMatch["date-published"]?.asp ??
+        canadaMatch["date-published"]?.date ??
+        canadaMatch["date-published"]?.gmt;
+      const canadaPublished = rawCanadaDate
+        ? new Date(rawCanadaDate).toISOString()
         : nowIso;
+      updateLatestTimestamp(canadaPublished);
 
       if (canadaLevel) {
         metricBreakdown.push({
@@ -605,6 +640,7 @@ export async function syncAllAdvisories(force = false): Promise<{
         p.url?.report ??
         `https://www.gdacs.org/report.aspx?eventid=${p.eventid ?? ""}`;
       const pubIso = p.fromdate ? new Date(p.fromdate).toISOString() : nowIso;
+      updateLatestTimestamp(pubIso);
 
       metricBreakdown.push({
         provider: "GDACS Hazard Feed",
@@ -644,7 +680,20 @@ export async function syncAllAdvisories(force = false): Promise<{
       });
     }
 
-    sources.push(...buildBaselineSources(entry));
+    const ukLive = ukBySlug.get(entry.slug);
+    if (ukLive) {
+      updateLatestTimestamp(ukLive.source.publishedAt);
+      metricBreakdown.push(ukLive.metric);
+      sources.push(ukLive.source);
+      if (ukLive.bulletin) {
+        liveBulletins.push(ukLive.bulletin);
+      }
+    }
+
+    const baseline = buildBaselineSources(entry);
+    sources.push(
+      ...(ukLive ? baseline.filter((s) => !s.id.startsWith("ukfcdo")) : baseline),
+    );
 
     const evaluated = computeEffectiveLevelFromMetrics(
       metricBreakdown,
@@ -665,6 +714,7 @@ export async function syncAllAdvisories(force = false): Promise<{
     });
   }
 
+  cache.version = CACHE_SCHEMA_VERSION;
   cache.lastSyncedAt = nowIso;
   cache.fetchedAtMs = Date.now();
   cache.feedStatus = "live";
@@ -850,15 +900,9 @@ export async function getEnrichedCountryAdvisory(
   const adminSources = await getAdminSourcesForCountry(entry.countryId, entry.slug);
   const demoOverride = getDemoStore().riskOverrides.get(entry.slug);
 
-  const ukLive = await fetchUkFcdoSource(entry);
   const baseSources = liveOverlay?.sources ?? buildBaselineSources(entry);
-  const mergedAutoSources = ukLive
-    ? [...baseSources.filter((s) => !s.id.startsWith("ukfcdo")), ukLive.source]
-    : baseSources;
-
   const metricBreakdown: RiskMetricSignal[] = [
     ...(liveOverlay?.metricBreakdown ?? []),
-    ...(ukLive ? [ukLive.metric] : []),
   ];
 
   if (demoOverride) {
@@ -882,7 +926,6 @@ export async function getEnrichedCountryAdvisory(
 
   const liveBulletins: LiveBulletinItem[] = [
     ...(liveOverlay?.liveBulletins ?? []),
-    ...(ukLive?.bulletin ? [ukLive.bulletin] : []),
   ];
 
   const effectiveUpdated =
@@ -896,7 +939,7 @@ export async function getEnrichedCountryAdvisory(
     lastUpdated: effectiveUpdated,
     lastSyncedAt: syncResult.lastSyncedAt,
     feedStatus: syncResult.feedStatus,
-    sources: [...adminSources, ...mergedAutoSources],
+    sources: [...adminSources, ...baseSources],
     liveBulletins,
   };
 }
