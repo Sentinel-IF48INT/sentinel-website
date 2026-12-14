@@ -1461,6 +1461,52 @@ export default function SentinelPlatform({
                         : "Showing offline safety profile."
                       : ""}
               </p>
+
+              {invalidQuery && (
+                <div className="rounded-2xl ring-1 ring-amber-400/70 border-l-4 border-l-amber-500 bg-amber-50/60 p-4 space-y-3">
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-bold tracking-tight text-slate-900">
+                      We couldn&apos;t find &ldquo;{invalidQuery}&rdquo; in our
+                      covered destinations
+                    </h3>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      SENTINEL currently provides verified KBRI advisories for{" "}
+                      {countries.length} priority destinations for Indonesian
+                      travelers. Try resetting your search or pick one of the
+                      covered countries below.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery("");
+                        setInvalidQuery(null);
+                        setSearchSource(null);
+                        setRiskFilter("ALL");
+                        handleSelectCountry(countries[0]);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#021B43] hover:bg-[#032863] text-white text-xs font-semibold px-3.5 py-2 transition-colors"
+                    >
+                      <RotateCcw className="size-3.5" /> Reset Search
+                    </button>
+                    {countries.slice(0, 5).map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery(c.nameEn);
+                          setSearchSource(null);
+                          handleSelectCountry(c);
+                        }}
+                        className="rounded-xl bg-white/85 hover:bg-teal-50 hover:text-[#00968A] text-slate-700 ring-1 ring-slate-200/80 text-xs font-medium px-3 py-2 transition-colors"
+                      >
+                        {c.nameEn}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </form>
             </section>
 
@@ -1642,52 +1688,10 @@ export default function SentinelPlatform({
           </div>
         </section>
 
-        {/* Destination Search Results */}
-        {invalidQuery ? (
-          <section className="sentinel-glass rounded-3xl p-6 ring-1 ring-amber-400/70 border-l-4 border-l-amber-500 space-y-4">
-            <div className="space-y-1.5">
-              <h3 className="text-xl font-bold tracking-tight text-slate-900">
-                We couldn&apos;t find &ldquo;{invalidQuery}&rdquo; in our covered
-                destinations
-              </h3>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                SENTINEL currently provides verified KBRI advisories for{" "}
-                {countries.length} priority destinations for Indonesian
-                travelers. Try resetting your search or pick one of the covered
-                countries below.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery("");
-                  setInvalidQuery(null);
-                  setSearchSource(null);
-                  setRiskFilter("ALL");
-                  handleSelectCountry(countries[0]);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#021B43] hover:bg-[#032863] text-white text-xs font-semibold px-3.5 py-2 transition-colors"
-              >
-                <RotateCcw className="size-3.5" /> Reset Search
-              </button>
-              {countries.slice(0, 5).map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => {
-                    setSearchQuery(c.nameEn);
-                    setSearchSource(null);
-                    handleSelectCountry(c);
-                  }}
-                  className="rounded-xl bg-white/85 hover:bg-teal-50 hover:text-[#00968A] text-slate-700 ring-1 ring-slate-200/80 text-xs font-medium px-3 py-2 transition-colors"
-                >
-                  {c.nameEn}
-                </button>
-              ))}
-            </div>
-          </section>
-        ) : (
+        {/* Normal Flow: shown only when a valid destination is selected.
+            The "couldn't find" alert now renders directly inside the
+            search card above, right under the search bar. */}
+        {!invalidQuery && (
           <section className="space-y-6">
             {/* Dynamic Risk Banner */}
             <div

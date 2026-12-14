@@ -500,7 +500,7 @@ export function DocumentChecklist({
 
         <section className="rounded-lg border border-slate-300 bg-slate-50 px-4 py-3 text-xs space-y-1">
           <p className="font-bold text-[#021B43]">
-            Travel Advisory Classification: {riskSummaryLabel}
+            {countryName}_{riskSummaryLabel}
           </p>
           {riskLevel === 4 && (
             <p className="font-semibold text-rose-700">
@@ -532,13 +532,7 @@ export function DocumentChecklist({
                     className="border-b border-slate-200 break-inside-avoid align-top"
                   >
                     <td className="py-2.5 px-2.5 font-semibold">
-                      {isChecked
-                        ? isId
-                          ? "[✓] Siap"
-                          : "[✓] Ready"
-                        : isId
-                          ? "[ ] Belum"
-                          : "[ ] Pending"}
+                      {isChecked ? "[✓]" : "[ ]"}
                     </td>
                     <td className="py-2.5 px-2.5">
                       <p className="font-bold text-slate-900">{doc.label}</p>
@@ -606,4 +600,3 @@ export function DocumentChecklist({
 }
 
 export default DocumentChecklist;
-
