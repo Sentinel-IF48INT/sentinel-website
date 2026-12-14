@@ -12,6 +12,7 @@ import {
   validateRegistrationInput,
 } from "./form-validators";
 import { User, UserRole, type PublicUserProfile } from "./models";
+import { isSmtpConfigured, sendPassResetEmail } from "./mailer";
 
 export type LoginDataSource = "postgresql" | "demo-seed";
 
@@ -200,7 +201,10 @@ export class AuthService {
    * and returns an enumeration-safe 200 response.
    * When no SMTP is configured, includes `demoResetUrl` in local/demo mode.
    */
-  public static async requestPasswordReset(rawEmail: unknown): Promise<
+    public static async requestPasswordReset(
+    rawEmail: unknown,
+    requestOrigin?: string,
+  ): Promise<
     | {
         ok: true;
         message: string;
@@ -220,13 +224,21 @@ export class AuthService {
 
     const safeMessage =
       "If an account with that email exists, we've sent a password reset link.";
-    const smtpConfigured = Boolean(process.env.SMTP_HOST?.trim());
+    const smtpConfigured = isSmtpConfigured();
     const allowDemoPreview =
       !smtpConfigured && process.env.NODE_ENV !== "production";
 
     const rawToken = randomBytes(32).toString("hex");
     const tokenHash = AuthService.hashResetToken(rawToken);
     const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+
+    const relativeResetUrl = `/reset-password?token=${rawToken}`;
+    const baseUrl = (
+      process.env.APP_BASE_URL?.trim() ||
+      requestOrigin ||
+      "http://localhost:3000"
+    ).replace(/\/$/, "");
+    const absoluteResetUrl = `${baseUrl}${relativeResetUrl}`;
 
     const pool = getPool();
     if (pool) {
@@ -241,18 +253,24 @@ export class AuthService {
         }
 
         await pool.query(
+          `DELETE FROM PasswordResetToken WHERE user_id = $1 AND used_at IS NULL;`,
+          [userRow.user_id],
+        );
+        await pool.query(
           `INSERT INTO PasswordResetToken (token_hash, user_id, expires_at)
            VALUES ($1, $2, $3);`,
           [tokenHash, userRow.user_id, expiresAt.toISOString()],
         );
 
+        if (smtpConfigured) {
+          await sendPassResetEmail(email, absoluteResetUrl);
+        }
+
         return {
           ok: true,
           message: safeMessage,
           dataSource: "postgresql",
-          ...(allowDemoPreview
-            ? { demoResetUrl: `/reset-password?token=${rawToken}` }
-            : {}),
+          ...(allowDemoPreview ? { demoResetUrl: relativeResetUrl } : {}),
         };
       } catch (err) {
         console.error("[AuthService] requestPasswordReset PostgreSQL failed:", err);
@@ -281,15 +299,27 @@ export class AuthService {
       created_at: new Date().toISOString(),
     });
 
+    if (smtpConfigured) {
+      try {
+        await sendPassResetEmail(email, absoluteResetUrl);
+      } catch (err) {
+        console.error("[AuthService] requestPasswordReset SMTP failed:", err);
+        return {
+          ok: false,
+          status: 503,
+          error: "Password reset service unavailable. Please try again later.",
+        };
+      }
+    }
+
     return {
       ok: true,
       message: safeMessage,
       dataSource: "demo-seed",
-      ...(allowDemoPreview
-        ? { demoResetUrl: `/reset-password?token=${rawToken}` }
-        : {}),
+      ...(allowDemoPreview ? { demoResetUrl: relativeResetUrl } : {}),
     };
   }
+  
 
   /**
    * Validates a password reset token (hash, expiry, unused) and updates the

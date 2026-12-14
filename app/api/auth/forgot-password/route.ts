@@ -18,7 +18,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const result = await AuthService.requestPasswordReset(body.email);
+  const result = await AuthService.requestPasswordReset(
+    body.email,
+    request.nextUrl.origin,
+  );
 
   if (!result.ok) {
     return NextResponse.json(
