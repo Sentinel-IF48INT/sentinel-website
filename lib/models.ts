@@ -33,6 +33,15 @@ export enum RiskCategory {
 /** Numeric advisory level (L1–L4) carried by every SafetyAlert. */
 export type RiskLevel = 1 | 2 | 3 | 4;
 
+/** Individual external or admin metric signal used to evaluate L1–L4. */
+export interface RiskMetricSignal {
+  provider: string;
+  level: RiskLevel;
+  statusText: string;
+  url: string;
+  fetchedAt: string;
+}
+
 /** Safe, serialisable projection of a user (never contains the password hash). */
 export interface PublicUserProfile {
   userId: number;
@@ -60,6 +69,10 @@ export interface DestinationRow {
   iso_alpha_3_code: string;
   is_whitelisted: boolean;
   risk_category: RiskCategory | "LOW" | "ELEVATED" | "CRITICAL" | string;
+  risk_level?: RiskLevel | number | null;
+  risk_rationale?: string | null;
+  metric_sources?: RiskMetricSignal[] | null;
+  last_evaluated_at?: string | null;
   general_info: string | null;
 }
 
@@ -71,14 +84,22 @@ export interface SafetyAlertRow {
   detail: string;
   is_active: boolean;
   date?: string;
+  source_name?: string | null;
+  source_url?: string | null;
+  published_at?: string | null;
+  verified_at?: string | null;
 }
 
 export interface EmergencyContactRow {
   contact_id: number;
   destination_country_id: number;
   mission_name: string;
+  address?: string | null;
   hotline: string;
+  local_emergency?: string | null;
   email: string | null;
+  source_url?: string | null;
+  verified_at?: string | null;
 }
 
 /** Narrows an arbitrary number (e.g. SMALLINT column) to a valid RiskLevel. */
@@ -260,6 +281,10 @@ export class SafetyAlert {
   private title: string;
   private detail: string;
   private active: boolean;
+  private sourceName: string;
+  private sourceUrl: string;
+  private publishedAt: string;
+  private verifiedAt: string;
 
   public constructor(
     alertId: number,
@@ -268,6 +293,12 @@ export class SafetyAlert {
     title: string,
     detail: string,
     isActive: boolean = true,
+    provenance?: {
+      sourceName?: string;
+      sourceUrl?: string;
+      publishedAt?: string;
+      verifiedAt?: string;
+    },
   ) {
     this.alertId = alertId;
     this.destinationCountryId = destinationCountryId;
@@ -275,6 +306,10 @@ export class SafetyAlert {
     this.title = title;
     this.detail = detail;
     this.active = isActive;
+    this.sourceName = provenance?.sourceName ?? "";
+    this.sourceUrl = provenance?.sourceUrl ?? "";
+    this.publishedAt = provenance?.publishedAt ?? "";
+    this.verifiedAt = provenance?.verifiedAt ?? "";
   }
 
   /** Static factory: hydrates a SafetyAlert entity from a DB/catalog row. */
@@ -287,6 +322,16 @@ export class SafetyAlert {
       String(row.title ?? ""),
       String(row.detail ?? ""),
       Boolean(row.is_active ?? true),
+      {
+        sourceName: row.source_name ? String(row.source_name) : "",
+        sourceUrl: row.source_url ? String(row.source_url) : "",
+        publishedAt: row.published_at
+          ? new Date(row.published_at).toISOString()
+          : row.date
+            ? String(row.date)
+            : "",
+        verifiedAt: row.verified_at ? new Date(row.verified_at).toISOString() : "",
+      },
     );
   }
 
@@ -307,6 +352,18 @@ export class SafetyAlert {
   }
   public isActive(): boolean {
     return this.active;
+  }
+  public getSourceName(): string {
+    return this.sourceName;
+  }
+  public getSourceUrl(): string {
+    return this.sourceUrl;
+  }
+  public getPublishedAt(): string {
+    return this.publishedAt;
+  }
+  public getVerifiedAt(): string {
+    return this.verifiedAt;
   }
   public isCritical(): boolean {
     return this.riskLevel === 4;
@@ -332,8 +389,12 @@ export class EmergencyContact {
   private readonly contactId: number;
   private readonly destinationCountryId: number;
   private missionName: string;
+  private address: string;
   private hotline: string;
+  private localEmergency: string;
   private email: string;
+  private sourceUrl: string;
+  private verifiedAt: string;
 
   public constructor(
     contactId: number,
@@ -341,12 +402,22 @@ export class EmergencyContact {
     missionName: string,
     hotline: string,
     email: string,
+    extra?: {
+      address?: string;
+      localEmergency?: string;
+      sourceUrl?: string;
+      verifiedAt?: string;
+    },
   ) {
     this.contactId = contactId;
     this.destinationCountryId = destinationCountryId;
     this.missionName = missionName;
+    this.address = extra?.address ?? "";
     this.hotline = hotline;
+    this.localEmergency = extra?.localEmergency ?? "";
     this.email = email;
+    this.sourceUrl = extra?.sourceUrl ?? "";
+    this.verifiedAt = extra?.verifiedAt ?? "";
   }
 
   /** Static factory: hydrates an EmergencyContact entity from a DB/catalog row. */
@@ -358,6 +429,12 @@ export class EmergencyContact {
       String(row.mission_name ?? ""),
       String(row.hotline ?? ""),
       String(row.email ?? ""),
+      {
+        address: row.address ? String(row.address) : "",
+        localEmergency: row.local_emergency ? String(row.local_emergency) : "",
+        sourceUrl: row.source_url ? String(row.source_url) : "",
+        verifiedAt: row.verified_at ? new Date(row.verified_at).toISOString() : "",
+      },
     );
   }
 
@@ -370,11 +447,23 @@ export class EmergencyContact {
   public getMissionName(): string {
     return this.missionName;
   }
+  public getAddress(): string {
+    return this.address;
+  }
   public getHotline(): string {
     return this.hotline;
   }
+  public getLocalEmergency(): string {
+    return this.localEmergency;
+  }
   public getEmail(): string {
     return this.email;
+  }
+  public getSourceUrl(): string {
+    return this.sourceUrl;
+  }
+  public getVerifiedAt(): string {
+    return this.verifiedAt;
   }
 
   public getContactCard(): string {

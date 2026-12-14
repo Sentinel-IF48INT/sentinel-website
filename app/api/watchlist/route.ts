@@ -116,7 +116,7 @@ export async function POST(request: NextRequest) {
   const entry = findCatalogEntry(slugInput);
   if (!entry) {
     return NextResponse.json(
-      { success: false, error: "Destination is not in the 15-country whitelist." },
+      { success: false, error: "Destination is not in the curated WNI whitelist." },
       { status: 404 },
     );
   }
@@ -181,7 +181,7 @@ export async function DELETE(request: NextRequest) {
   const entry = findCatalogEntry(slugInput);
   if (!entry) {
     return NextResponse.json(
-      { success: false, error: "Destination is not in the 15-country whitelist." },
+      { success: false, error: "Destination is not in the curated WNI whitelist." },
       { status: 404 },
     );
   }

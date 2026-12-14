@@ -39,13 +39,19 @@ import {
   useLanguage,
 } from "@/components/i18n/language-provider";
 import { SentinelRadarLogo } from "@/components/ui/sentinel-radar-logo";
-import type { VerificationSource } from "@/lib/advisory-sync";
+import type { LiveBulletinItem, VerificationSource } from "@/lib/advisory-sync";
+import {
+  DESTINATION_CATALOG,
+  getRequiredDocumentsForCountry,
+  type RequiredDocumentItem,
+} from "@/lib/destination-catalog";
 import {
   DESTINATION_TRANSLATIONS_ID,
   localizeEmbassyId,
 } from "@/lib/i18n-destinations";
-import { getRequiredDocumentsForCountry } from "@/lib/destination-catalog";
 import type { DestinationProfileDTO } from "@/lib/destination-service";
+import type { RiskMetricSignal } from "@/lib/models";
+import type { SourceScope } from "@/lib/source-validator";
 import {
   findGlobalCountry,
   rankCountrySuggestions,
@@ -56,10 +62,15 @@ type RiskCategory = "LOW" | "ELEVATED" | "CRITICAL";
 
 interface SafetyAlert {
   id: string;
+  alertId?: number;
   severity: "INFO" | "WARNING" | "CRITICAL";
   title: string;
   date: string;
   detail: string;
+  sourceName?: string;
+  sourceUrl?: string;
+  publishedAt?: string;
+  verifiedAt?: string;
 }
 
 interface Destination {
@@ -72,6 +83,8 @@ interface Destination {
   capital: string;
   riskLevel: 1 | 2 | 3 | 4;
   riskCategory: RiskCategory;
+  riskRationale?: string;
+  metricBreakdown?: RiskMetricSignal[];
   lng: number;
   lat: number;
   imageUrl: string;
@@ -86,496 +99,52 @@ interface Destination {
     hotline: string;
     localEmergency: string;
     email: string;
+    sourceUrl?: string;
+    verifiedAt?: string;
   };
+  requiredDocuments?: RequiredDocumentItem[];
 }
 
-const INITIAL_WHITELIST_DB: Destination[] = [
-  // ================= LOW RISK (L1) =================
-  {
-    id: "jpn",
-    iso: "JP",
-    nameEn: "Japan",
-    nameId: "Jepang",
-    aliases: ["japan", "jepang", "nihon"],
-    region: "East Asia",
-    capital: "Tokyo",
-    riskLevel: 1,
-    riskCategory: "LOW",
-    lng: 139.6917,
-    lat: 35.6895,
-    imageUrl: "https://images.unsplash.com/photo-1503899036084-c55cdd92da26?auto=format&fit=crop&w=400&q=80",
-    lastUpdated: "2026-10-20",
-    summary: "Exercise normal safety precautions. Japan maintains very low violent crime rates and high public transport reliability for WNI travelers.",
-    alerts: [
-      {
-        id: "jpn-1",
-        severity: "INFO",
-        title: "Seismic & Tsunami Preparedness Protocol",
-        date: "2026-10-15",
-        detail: "Monitor Japan Meteorological Agency (JMA) advisories and local ward evacuation signs.",
-      },
-    ],
-    embassy: {
-      missionName: "KBRI Tokyo (Embassy of Indonesia in Japan)",
-      address: "5-2-9 Higashi-Gotanda, Shinagawa-ku, Tokyo 141-0022 [DEMO]",
-      hotline: "+81-3-0000-0101 [DEMO - DO NOT DIAL]",
-      localEmergency: "Police: 110 | Ambulance: 119 [DEMO]",
-      email: "consular.tokyo@demo-sentinel.id",
+const INITIAL_WHITELIST_DB: Destination[] = DESTINATION_CATALOG.map((entry) => ({
+  id: entry.slug,
+  iso: entry.iso2,
+  nameEn: entry.countryName,
+  nameId: entry.nameId,
+  aliases: entry.aliases,
+  region: entry.region,
+  capital: entry.capital,
+  riskLevel: entry.riskLevel,
+  riskCategory: entry.riskCategory,
+  lng: entry.lng,
+  lat: entry.lat,
+  imageUrl: entry.imageUrl,
+  lastUpdated: entry.lastUpdated,
+  summary: entry.generalInfo,
+  alerts: [
+    {
+      id: `${entry.slug}-${entry.alert.alertId}`,
+      alertId: entry.alert.alertId,
+      severity: entry.alert.severity,
+      title: entry.alert.title,
+      date: entry.alert.date,
+      detail: entry.alert.detail,
+      sourceName: entry.alert.sourceName,
+      sourceUrl: entry.alert.sourceUrl,
+      publishedAt: entry.alert.date,
+      verifiedAt: entry.alert.verifiedAt,
     },
+  ],
+  embassy: {
+    missionName: entry.embassy.missionName,
+    address: entry.embassy.address,
+    hotline: entry.embassy.hotline,
+    localEmergency: entry.embassy.localEmergency,
+    email: entry.embassy.email,
+    sourceUrl: entry.embassy.sourceUrl,
+    verifiedAt: entry.embassy.verifiedAt,
   },
-  {
-    id: "che",
-    iso: "CH",
-    nameEn: "Switzerland",
-    nameId: "Swiss",
-    aliases: ["switzerland", "swiss"],
-    region: "Western Europe",
-    capital: "Bern",
-    riskLevel: 1,
-    riskCategory: "LOW",
-    lng: 7.4474,
-    lat: 46.948,
-    imageUrl: "https://images.unsplash.com/photo-1530122037265-a5f1f91d3b99?auto=format&fit=crop&w=400&q=80",
-    lastUpdated: "2026-10-19",
-    summary: "Exercise normal precautions. Public security and infrastructure across Swiss cantons remain highly stable.",
-    alerts: [
-      {
-        id: "che-1",
-        severity: "INFO",
-        title: "Alpine Weather & Rail Transit Notice",
-        date: "2026-10-14",
-        detail: "Observe high-altitude trail warnings and keep valuables secure at Geneva and Zurich rail hubs.",
-      },
-    ],
-    embassy: {
-      missionName: "KBRI Bern (Embassy of Indonesia in Switzerland)",
-      address: "Elfenauweg 51, 3006 Bern, Switzerland [DEMO]",
-      hotline: "+41-31-000-0102 [DEMO - DO NOT DIAL]",
-      localEmergency: "Emergency: 112 | Police: 117 [DEMO]",
-      email: "consular.bern@demo-sentinel.id",
-    },
-  },
-  {
-    id: "sgp",
-    iso: "SG",
-    nameEn: "Singapore",
-    nameId: "Singapura",
-    aliases: ["singapore", "singapura"],
-    region: "Southeast Asia",
-    capital: "Singapore",
-    riskLevel: 1,
-    riskCategory: "LOW",
-    lng: 103.8198,
-    lat: 1.3521,
-    imageUrl: "https://images.unsplash.com/photo-1525625293386-3f8f99389edd?auto=format&fit=crop&w=400&q=80",
-    lastUpdated: "2026-10-21",
-    summary: "Exercise normal precautions. Singapore enforces strict public order regulations and maintains very low crime rates.",
-    alerts: [
-      {
-        id: "sgp-1",
-        severity: "INFO",
-        title: "Strict Customs & E-Vaporizer Prohibition",
-        date: "2026-10-18",
-        detail: "Importing e-cigarettes/vapes or controlled medications without prior permit carries strict penalties.",
-      },
-    ],
-    embassy: {
-      missionName: "KBRI Singapura (Embassy of Indonesia in Singapore)",
-      address: "7 Chatsworth Road, Singapore 249761 [DEMO]",
-      hotline: "+65-6000-0103 [DEMO - DO NOT DIAL]",
-      localEmergency: "Police: 999 | Ambulance: 995 [DEMO]",
-      email: "consular.singapore@demo-sentinel.id",
-    },
-  },
-  {
-    id: "aus",
-    iso: "AU",
-    nameEn: "Australia",
-    nameId: "Australia",
-    aliases: ["australia", "aus"],
-    region: "Oceania",
-    capital: "Canberra",
-    riskLevel: 1,
-    riskCategory: "LOW",
-    lng: 149.13,
-    lat: -35.2809,
-    imageUrl: "https://images.unsplash.com/photo-1506973035872-a4ec16b8e8d9?auto=format&fit=crop&w=400&q=80",
-    lastUpdated: "2026-10-18",
-    summary: "Exercise normal precautions. Urban centers are safe; observe biosecurity rules and seasonal bushfire advisories.",
-    alerts: [
-      {
-        id: "aus-1",
-        severity: "INFO",
-        title: "Biosecurity & Coastal Rip Current Advisory",
-        date: "2026-10-11",
-        detail: "Declare all food/plant items at border control and swim only between patrolled beach flags.",
-      },
-    ],
-    embassy: {
-      missionName: "KBRI Canberra (Embassy of Indonesia in Australia)",
-      address: "8 Darwin Avenue, Yarralumla ACT 2600, Canberra [DEMO]",
-      hotline: "+61-2-0000-0104 [DEMO - DO NOT DIAL]",
-      localEmergency: "National Emergency: 000 [DEMO]",
-      email: "consular.canberra@demo-sentinel.id",
-    },
-  },
-  {
-    id: "nzl",
-    iso: "NZ",
-    nameEn: "New Zealand",
-    nameId: "Selandia Baru",
-    aliases: ["new zealand", "selandia baru", "nz"],
-    region: "Oceania",
-    capital: "Wellington",
-    riskLevel: 1,
-    riskCategory: "LOW",
-    lng: 174.7762,
-    lat: -41.2865,
-    imageUrl: "https://images.unsplash.com/photo-1507699622108-4be3abd695ad?auto=format&fit=crop&w=400&q=80",
-    lastUpdated: "2026-10-17",
-    summary: "Exercise normal safety precautions. New Zealand has a stable security environment and strong emergency infrastructure.",
-    alerts: [
-      {
-        id: "nzl-1",
-        severity: "INFO",
-        title: "Alpine Tramping & Geothermal Safety",
-        date: "2026-10-09",
-        detail: "Register backcountry routes with DOC and stay on marked boardwalks in geothermal zones.",
-      },
-    ],
-    embassy: {
-      missionName: "KBRI Wellington (Embassy of Indonesia in New Zealand)",
-      address: "70 Glen Road, Kelburn, Wellington 6012 [DEMO]",
-      hotline: "+64-4-000-0105 [DEMO - DO NOT DIAL]",
-      localEmergency: "Police / Fire / Ambulance: 111 [DEMO]",
-      email: "consular.wellington@demo-sentinel.id",
-    },
-  },
-
-  // ================= ELEVATED RISK (L2-L3) =================
-  {
-    id: "fra",
-    iso: "FR",
-    nameEn: "France",
-    nameId: "Prancis",
-    aliases: ["france", "prancis", "perancis"],
-    region: "Western Europe",
-    capital: "Paris",
-    riskLevel: 2,
-    riskCategory: "ELEVATED",
-    lng: 2.3522,
-    lat: 48.8566,
-    imageUrl: "https://images.unsplash.com/photo-1502602898657-3e91760cbb34?auto=format&fit=crop&w=400&q=80",
-    lastUpdated: "2026-10-20",
-    summary: "Exercise increased caution in France due to elevated Vigipirate security posture, urban demonstrations, and transit pickpocketing.",
-    alerts: [
-      {
-        id: "fra-1",
-        severity: "WARNING",
-        title: "Vigipirate Heightened Security Posture",
-        date: "2026-10-18",
-        detail: "Expect armed patrols and bag checks at major transport terminals, museums, and public squares.",
-      },
-    ],
-    embassy: {
-      missionName: "KBRI Paris (Embassy of Indonesia in France)",
-      address: "47-49 Rue Cortambert, 75116 Paris, France [DEMO]",
-      hotline: "+33-1-0000-0201 [DEMO - DO NOT DIAL]",
-      localEmergency: "Emergency: 112 | Police: 17 [DEMO]",
-      email: "consular.paris@demo-sentinel.id",
-    },
-  },
-  {
-    id: "tha",
-    iso: "TH",
-    nameEn: "Thailand",
-    nameId: "Thailand",
-    aliases: ["thailand", "siam"],
-    region: "Southeast Asia",
-    capital: "Bangkok",
-    riskLevel: 2,
-    riskCategory: "ELEVATED",
-    lng: 100.5018,
-    lat: 13.7563,
-    imageUrl: "https://images.unsplash.com/photo-1508009603885-50cf7c579365?auto=format&fit=crop&w=400&q=80",
-    lastUpdated: "2026-10-19",
-    summary: "Exercise increased caution due to periodic rallies in Bangkok and martial law restrictions in far southern border provinces.",
-    alerts: [
-      {
-        id: "tha-1",
-        severity: "WARNING",
-        title: "Southern Border Provinces Security Advisory",
-        date: "2026-10-16",
-        detail: "Avoid non-essential travel to Yala, Pattani, Narathiwat, and southern Songkhla provinces.",
-      },
-    ],
-    embassy: {
-      missionName: "KBRI Bangkok (Embassy of Indonesia in Thailand)",
-      address: "600-602 Petchburi Road, Ratchathewi, Bangkok 10400 [DEMO]",
-      hotline: "+66-2-000-0202 [DEMO - DO NOT DIAL]",
-      localEmergency: "Tourist Police: 1155 | Police: 191 [DEMO]",
-      email: "consular.bangkok@demo-sentinel.id",
-    },
-  },
-  {
-    id: "tur",
-    iso: "TR",
-    nameEn: "Turkey",
-    nameId: "Turki",
-    aliases: ["turkey", "turki", "turkiye"],
-    region: "Eurasia / Middle East",
-    capital: "Ankara",
-    riskLevel: 3,
-    riskCategory: "ELEVATED",
-    lng: 32.8597,
-    lat: 39.9334,
-    imageUrl: "https://images.unsplash.com/photo-1524231757912-21f4fe3a7200?auto=format&fit=crop&w=400&q=80",
-    lastUpdated: "2026-10-20",
-    summary: "Reconsider travel to southeastern border zones and exercise increased caution nationwide due to security operations.",
-    alerts: [
-      {
-        id: "tur-1",
-        severity: "WARNING",
-        title: "Restricted 10-km Syrian Border Zone",
-        date: "2026-10-17",
-        detail: "Avoid travel near Hatay, Kilis, Gaziantep, Sanliurfa, and Mardin border zones.",
-      },
-    ],
-    embassy: {
-      missionName: "KBRI Ankara (Embassy of Indonesia in Türkiye)",
-      address: "Prof. Dr. Aziz Sancar Sokak No. 10, Çankaya, Ankara [DEMO]",
-      hotline: "+90-312-000-0301 [DEMO - DO NOT DIAL]",
-      localEmergency: "National Emergency: 112 [DEMO]",
-      email: "consular.ankara@demo-sentinel.id",
-    },
-  },
-  {
-    id: "bra",
-    iso: "BR",
-    nameEn: "Brazil",
-    nameId: "Brasil",
-    aliases: ["brazil", "brasil"],
-    region: "South America",
-    capital: "Brasília",
-    riskLevel: 2,
-    riskCategory: "ELEVATED",
-    lng: -47.9292,
-    lat: -15.7801,
-    imageUrl: "https://images.unsplash.com/photo-1483729558449-99ef09a8c325?auto=format&fit=crop&w=400&q=80",
-    lastUpdated: "2026-10-18",
-    summary: "Exercise increased caution in Brazil due to high rates of urban armed robbery and gang activity in informal settlements.",
-    alerts: [
-      {
-        id: "bra-1",
-        severity: "WARNING",
-        title: "Urban Armed Robbery & Favela Exclusion",
-        date: "2026-10-15",
-        detail: "Do not enter informal housing developments (favelas) and use only registered transit at night.",
-      },
-    ],
-    embassy: {
-      missionName: "KBRI Brasília (Embassy of Indonesia in Brazil)",
-      address: "SES Avenida das Nações Quadra 805 Lote 20, Brasília-DF [DEMO]",
-      hotline: "+55-61-0000-0204 [DEMO - DO NOT DIAL]",
-      localEmergency: "Police: 190 | SAMU: 192 [DEMO]",
-      email: "consular.brasilia@demo-sentinel.id",
-    },
-  },
-  {
-    id: "egy",
-    iso: "EG",
-    nameEn: "Egypt",
-    nameId: "Mesir",
-    aliases: ["egypt", "mesir"],
-    region: "North Africa / Middle East",
-    capital: "Cairo",
-    riskLevel: 3,
-    riskCategory: "ELEVATED",
-    lng: 31.2357,
-    lat: 30.0444,
-    imageUrl: "https://images.unsplash.com/photo-1539650116574-8efeb43e2750?auto=format&fit=crop&w=400&q=80",
-    lastUpdated: "2026-10-21",
-    summary: "Reconsider travel to North Sinai and Western Desert border corridors due to militant operations and military exclusion zones.",
-    alerts: [
-      {
-        id: "egy-1",
-        severity: "WARNING",
-        title: "North Sinai & Western Desert Exclusion Zones",
-        date: "2026-10-19",
-        detail: "Civilian travel to North Sinai and Libyan border corridors is strictly prohibited.",
-      },
-    ],
-    embassy: {
-      missionName: "KBRI Kairo (Embassy of Indonesia in Egypt)",
-      address: "13 Aisha El-Taimouria St., Garden City, Cairo [DEMO]",
-      hotline: "+20-2-0000-0302 [DEMO - DO NOT DIAL]",
-      localEmergency: "Police: 122 | Ambulance: 123 [DEMO]",
-      email: "consular.cairo@demo-sentinel.id",
-    },
-  },
-
-  // ================= CRITICAL RISK (L4) =================
-  {
-    id: "mli",
-    iso: "ML",
-    nameEn: "Mali",
-    nameId: "Mali",
-    aliases: ["mali"],
-    region: "West Africa (Sahel)",
-    capital: "Bamako",
-    riskLevel: 4,
-    riskCategory: "CRITICAL",
-    lng: -8.0029,
-    lat: 12.6392,
-    imageUrl: "https://images.unsplash.com/photo-1547471080-7cc2caa01a7e?auto=format&fit=crop&w=400&q=80",
-    lastUpdated: "2026-10-21",
-    summary: "DO NOT TRAVEL. Critical threat of armed conflict, kidnapping, and IED attacks across Mali.",
-    alerts: [
-      {
-        id: "mli-1",
-        severity: "CRITICAL",
-        title: "CRITICAL: Armed Conflict & Kidnapping Threat",
-        date: "2026-10-20",
-        detail: "Armed groups actively target transport corridors and foreign nationals. Remote consular support via KBRI Dakar.",
-      },
-    ],
-    embassy: {
-      missionName: "KBRI Dakar (Accredited to Republic of Mali)",
-      address: "Avenue Cheikh Anta Diop, Dakar, Senegal [DEMO]",
-      hotline: "+221-33-000-0401 [DEMO SOS - DO NOT DIAL]",
-      localEmergency: "Mali Police: 17 | Ambulance: 15 [DEMO]",
-      email: "sos.dakar-mali@demo-sentinel.id",
-    },
-  },
-  {
-    id: "hti",
-    iso: "HT",
-    nameEn: "Haiti",
-    nameId: "Haiti",
-    aliases: ["haiti"],
-    region: "Caribbean",
-    capital: "Port-au-Prince",
-    riskLevel: 4,
-    riskCategory: "CRITICAL",
-    lng: -72.3074,
-    lat: 18.5944,
-    imageUrl: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=400&q=80",
-    lastUpdated: "2026-10-21",
-    summary: "DO NOT TRAVEL. Widespread armed gang violence, kidnapping for ransom, and severe infrastructure disruption.",
-    alerts: [
-      {
-        id: "hti-1",
-        severity: "CRITICAL",
-        title: "CRITICAL: State of Emergency & Gang Blockades",
-        date: "2026-10-20",
-        detail: "WNI in Haiti should shelter in place and contact KBRI Havana immediately for evacuation coordination.",
-      },
-    ],
-    embassy: {
-      missionName: "KBRI Havana (Accredited to Republic of Haiti)",
-      address: "5ta Avenida No. 1607, Miramar, Havana, Cuba [DEMO]",
-      hotline: "+53-7-000-0402 [DEMO SOS - DO NOT DIAL]",
-      localEmergency: "Haiti Police: 114 [DEMO]",
-      email: "sos.havana-haiti@demo-sentinel.id",
-    },
-  },
-  {
-    id: "syr",
-    iso: "SY",
-    nameEn: "Syria",
-    nameId: "Suriah",
-    aliases: ["syria", "suriah"],
-    region: "Middle East / Levant",
-    capital: "Damascus",
-    riskLevel: 4,
-    riskCategory: "CRITICAL",
-    lng: 36.2765,
-    lat: 33.5138,
-    imageUrl: "https://images.unsplash.com/photo-1518684079-3c830dcef090?auto=format&fit=crop&w=400&q=80",
-    lastUpdated: "2026-10-21",
-    summary: "DO NOT TRAVEL. Ongoing armed hostilities, airstrikes, unexploded ordnance, and severe infrastructure damage.",
-    alerts: [
-      {
-        id: "syr-1",
-        severity: "CRITICAL",
-        title: "CRITICAL: Active Armed Conflict & Mandatory Registration",
-        date: "2026-10-21",
-        detail: "All WNI remaining in Syria must maintain daily contact with the KBRI Damascus Protection Task Force.",
-      },
-    ],
-    embassy: {
-      missionName: "KBRI Damaskus (Embassy of Indonesia in Syria)",
-      address: "Mezzeh Eastern Villas, Damascus [DEMO]",
-      hotline: "+963-11-000-0403 [DEMO SOS - DO NOT DIAL]",
-      localEmergency: "Ambulance: 110 | Police: 112 [DEMO]",
-      email: "sos.damascus@demo-sentinel.id",
-    },
-  },
-  {
-    id: "yem",
-    iso: "YE",
-    nameEn: "Yemen",
-    nameId: "Yaman",
-    aliases: ["yemen", "yaman"],
-    region: "Middle East / Arabian Peninsula",
-    capital: "Sanaa",
-    riskLevel: 4,
-    riskCategory: "CRITICAL",
-    lng: 44.2075,
-    lat: 15.3694,
-    imageUrl: "https://images.unsplash.com/photo-1578895101408-1a36b834405b?auto=format&fit=crop&w=400&q=80",
-    lastUpdated: "2026-10-21",
-    summary: "DO NOT TRAVEL. Active military conflict, Red Sea maritime/aerial strikes, landmines, and acute humanitarian crisis.",
-    alerts: [
-      {
-        id: "yem-1",
-        severity: "CRITICAL",
-        title: "CRITICAL: Aerial Strike Hazard & Evacuation Corridor",
-        date: "2026-10-20",
-        detail: "Coordinate overland evacuation clearance via KBRI Muscat (Oman).",
-      },
-    ],
-    embassy: {
-      missionName: "KBRI Muscat (Accredited Evacuation Mission for Yemen)",
-      address: "Way 3022, Building 1845, Shatti Al-Qurum, Muscat, Oman [DEMO]",
-      hotline: "+968-24-000-0404 [DEMO SOS - DO NOT DIAL]",
-      localEmergency: "Local Emergency: 199 [DEMO]",
-      email: "sos.muscat-yemen@demo-sentinel.id",
-    },
-  },
-  {
-    id: "som",
-    iso: "SO",
-    nameEn: "Somalia",
-    nameId: "Somalia",
-    aliases: ["somalia"],
-    region: "East Africa (Horn of Africa)",
-    capital: "Mogadishu",
-    riskLevel: 4,
-    riskCategory: "CRITICAL",
-    lng: 45.3182,
-    lat: 2.0469,
-    imageUrl: "https://images.unsplash.com/photo-1489392191049-fc10c97e64b6?auto=format&fit=crop&w=400&q=80",
-    lastUpdated: "2026-10-21",
-    summary: "DO NOT TRAVEL. Extreme threat of terrorist bombings, kidnapping, and maritime piracy off the Horn of Africa.",
-    alerts: [
-      {
-        id: "som-1",
-        severity: "CRITICAL",
-        title: "CRITICAL: Complex Terrorist Threat",
-        date: "2026-10-21",
-        detail: "Frequent mortar and VBIED attacks in Mogadishu. Remote protection coordinated via KBRI Nairobi.",
-      },
-    ],
-    embassy: {
-      missionName: "KBRI Nairobi (Accredited to Somalia)",
-      address: "Menengai Road, Upper Hill, Nairobi, Kenya [DEMO]",
-      hotline: "+254-20-000-0405 [DEMO SOS - DO NOT DIAL]",
-      localEmergency: "Mogadishu Emergency: 888 / 999 [DEMO]",
-      email: "sos.nairobi-somalia@demo-sentinel.id",
-    },
-  },
-];
+  requiredDocuments: getRequiredDocumentsForCountry(entry.slug, entry.riskLevel),
+}));
 
 export interface SentinelPlatformProps {
   initialDestinationQuery?: string;
@@ -612,7 +181,33 @@ export default function SentinelPlatform({
   const [syncingFeeds, setSyncingFeeds] = useState<boolean>(false);
   const [newSourceName, setNewSourceName] = useState<string>("");
   const [newSourceUrl, setNewSourceUrl] = useState<string>("");
+  const [newSourceScope, setNewSourceScope] = useState<SourceScope>("GENERAL");
   const [sourceError, setSourceError] = useState<string | null>(null);
+  const [overrideRationale, setOverrideRationale] = useState<string>("");
+  const [bulletinFormOpen, setBulletinFormOpen] = useState<boolean>(false);
+  const [newBulletinTitle, setNewBulletinTitle] = useState<string>("");
+  const [newBulletinDetail, setNewBulletinDetail] = useState<string>("");
+  const [newBulletinLevel, setNewBulletinLevel] = useState<1 | 2 | 3 | 4>(2);
+  const [newBulletinSourceName, setNewBulletinSourceName] = useState<string>("");
+  const [newBulletinSourceUrl, setNewBulletinSourceUrl] = useState<string>("");
+  const [bulletinError, setBulletinError] = useState<string | null>(null);
+  const [embassyFormOpen, setEmbassyFormOpen] = useState<boolean>(false);
+  const [embassyDraft, setEmbassyDraft] = useState({
+    missionName: "",
+    address: "",
+    hotline: "",
+    localEmergency: "",
+    email: "",
+    sourceUrl: "",
+  });
+  const [embassyError, setEmbassyError] = useState<string | null>(null);
+  const [docFormOpen, setDocFormOpen] = useState<boolean>(false);
+  const [newDocLabel, setNewDocLabel] = useState<string>("");
+  const [newDocCategory, setNewDocCategory] = useState<RequiredDocumentItem["category"]>("Visa & Permit");
+  const [newDocMinRisk, setNewDocMinRisk] = useState<1 | 2 | 3 | 4>(1);
+  const [newDocNote, setNewDocNote] = useState<string>("");
+  const [newDocSourceUrl, setNewDocSourceUrl] = useState<string>("");
+  const [docError, setDocError] = useState<string | null>(null);
   const role: "traveler" | "admin" = sessionUser?.role === "ADMINISTRATOR" ? "admin" : "traveler";
   const canUseWatchlist = sessionUser?.role === "TRAVELER";
   const mapRef = useRef<MapRef | null>(null);
@@ -686,9 +281,13 @@ export default function SentinelPlatform({
                 {
                   riskLevel: 1 | 2 | 3 | 4;
                   riskCategory: RiskCategory;
+                  riskRationale?: string;
+                  metricBreakdown?: RiskMetricSignal[];
                   lastUpdated: string;
                   feedStatus: "live" | "cached" | "seed";
                   sources: VerificationSource[];
+                  liveBulletins?: LiveBulletinItem[];
+                  requiredDocuments?: RequiredDocumentItem[];
                 }
               >;
             })
@@ -699,7 +298,11 @@ export default function SentinelPlatform({
         const overrides = overridesRes.ok
           ? ((await overridesRes.json()).overrides as Record<
               string,
-              { riskLevel: 1 | 2 | 3 | 4; riskCategory: RiskCategory }
+              {
+                riskLevel: 1 | 2 | 3 | 4;
+                riskCategory: RiskCategory;
+                rationale?: string;
+              }
             >)
           : {};
 
@@ -707,14 +310,33 @@ export default function SentinelPlatform({
           prev.map((c) => {
             const live = liveAdvisories?.advisories?.[c.id];
             const ov = overrides?.[c.id];
+            const effectiveLevel = ov?.riskLevel ?? live?.riskLevel ?? c.riskLevel;
+            const liveAlerts: SafetyAlert[] = (live?.liveBulletins ?? []).map((lb) => ({
+              id: lb.id,
+              severity: lb.severity,
+              title: lb.title,
+              date: lb.date,
+              detail: lb.detail,
+              sourceName: lb.sourceName,
+              sourceUrl: lb.sourceUrl,
+              publishedAt: lb.publishedAt,
+              verifiedAt: lb.verifiedAt,
+            }));
+            const existingNonLive = c.alerts.filter((a) => !a.id.startsWith("live-"));
             return {
               ...c,
-              riskLevel: ov?.riskLevel ?? live?.riskLevel ?? c.riskLevel,
+              riskLevel: effectiveLevel,
               riskCategory:
                 ov?.riskCategory ?? live?.riskCategory ?? c.riskCategory,
+              riskRationale: ov?.rationale ?? live?.riskRationale ?? c.riskRationale,
+              metricBreakdown: live?.metricBreakdown ?? c.metricBreakdown,
               lastUpdated: live?.lastUpdated ?? c.lastUpdated,
               feedStatus: live?.feedStatus ?? c.feedStatus,
               sources: live?.sources ?? c.sources,
+              alerts: [...existingNonLive, ...liveAlerts],
+              requiredDocuments:
+                live?.requiredDocuments ??
+                getRequiredDocumentsForCountry(c.id, effectiveLevel),
             };
           }),
         );
@@ -758,7 +380,7 @@ export default function SentinelPlatform({
     };
   }, [sessionUser]);
 
-  const handleSelectCountry = (country: Destination) => {
+  const handleSelectCountry = (country: Destination, refreshRemote = true) => {
     setInvalidQuery(null);
     setSelectedId(country.id);
     if (mapRef.current) {
@@ -774,6 +396,82 @@ export default function SentinelPlatform({
         center: [country.lng, country.lat],
         zoom: 4,
       }));
+    }
+    if (refreshRemote) {
+      void refreshCountryProfile(country.nameEn);
+    }
+  };
+
+  const mergeProfileIntoCountries = (
+    profile: DestinationProfileDTO,
+    prevCountries: Destination[],
+  ): Destination => {
+    const slug =
+      profile.slug ?? profile.destination.isoAlpha3Code.toLowerCase();
+    const baseCountry =
+      prevCountries.find(
+        (c) =>
+          c.id === slug ||
+          c.nameEn.toLowerCase() === profile.countryName.toLowerCase() ||
+          c.iso.toLowerCase() === profile.iso2.toLowerCase(),
+      ) ?? prevCountries[0];
+
+    return {
+      ...baseCountry,
+      id: slug,
+      iso: profile.iso2 ?? baseCountry.iso,
+      nameEn: profile.countryName ?? baseCountry.nameEn,
+      nameId: profile.nameId ?? baseCountry.nameId,
+      region: profile.region ?? baseCountry.region,
+      capital: profile.capital ?? baseCountry.capital,
+      riskLevel: profile.riskLevel,
+      riskCategory: profile.riskCategory,
+      riskRationale: profile.riskRationale ?? baseCountry.riskRationale,
+      metricBreakdown: profile.metricBreakdown ?? baseCountry.metricBreakdown,
+      lng: profile.lng ?? baseCountry.lng,
+      lat: profile.lat ?? baseCountry.lat,
+      imageUrl: profile.imageUrl ?? baseCountry.imageUrl,
+      lastUpdated: profile.lastUpdated ?? baseCountry.lastUpdated,
+      feedStatus: profile.feedStatus ?? baseCountry.feedStatus,
+      sources: profile.sources ?? baseCountry.sources,
+      summary: profile.summary ?? profile.generalInfo ?? baseCountry.summary,
+      alerts: profile.activeAlerts.map((a) => ({
+        id: a.id ?? `${slug}-${a.alertId}`,
+        alertId: a.alertId,
+        severity: a.severity,
+        title: a.title,
+        date: a.date,
+        detail: a.detail,
+        sourceName: a.sourceName,
+        sourceUrl: a.sourceUrl,
+        publishedAt: a.publishedAt,
+        verifiedAt: a.verifiedAt,
+      })),
+      embassy: profile.embassy ?? baseCountry.embassy,
+      requiredDocuments:
+        profile.requiredDocuments ??
+        getRequiredDocumentsForCountry(slug, profile.riskLevel),
+    };
+  };
+
+  const refreshCountryProfile = async (queryName: string) => {
+    try {
+      const res = await fetch(
+        `/api/destinations?q=${encodeURIComponent(queryName)}`,
+      );
+      if (!res.ok) return;
+      const data = await res.json();
+      const profile = data.profile as DestinationProfileDTO | null;
+      if (!profile) return;
+      setCountries((prev) => {
+        const matched = mergeProfileIntoCountries(profile, prev);
+        const exists = prev.some((c) => c.id === matched.id);
+        return exists
+          ? prev.map((c) => (c.id === matched.id ? matched : c))
+          : [...prev, matched];
+      });
+    } catch {
+      // Keep current cached state when offline
     }
   };
 
@@ -816,43 +514,8 @@ export default function SentinelPlatform({
         return;
       }
 
-      // 5. If 200 OK, merge profile and update selected country via handleSelectCountry(matched)
-      const slug =
-        profile.slug ?? profile.destination.isoAlpha3Code.toLowerCase();
-      const baseCountry =
-        countries.find(
-          (c) =>
-            c.id === slug ||
-            c.nameEn.toLowerCase() === profile.countryName.toLowerCase() ||
-            c.iso.toLowerCase() === profile.iso2.toLowerCase()
-        ) ?? countries[0];
-
-      const matched: Destination = {
-        ...baseCountry,
-        id: slug,
-        iso: profile.iso2 ?? baseCountry.iso,
-        nameEn: profile.countryName ?? baseCountry.nameEn,
-        nameId: profile.nameId ?? baseCountry.nameId,
-        region: profile.region ?? baseCountry.region,
-        capital: profile.capital ?? baseCountry.capital,
-        riskLevel: profile.riskLevel,
-        riskCategory: profile.riskCategory,
-        lng: profile.lng ?? baseCountry.lng,
-        lat: profile.lat ?? baseCountry.lat,
-        imageUrl: profile.imageUrl ?? baseCountry.imageUrl,
-        lastUpdated: profile.lastUpdated ?? baseCountry.lastUpdated,
-        feedStatus: profile.feedStatus ?? baseCountry.feedStatus,
-        sources: profile.sources ?? baseCountry.sources,
-        summary: profile.summary ?? profile.generalInfo ?? baseCountry.summary,
-        alerts: profile.activeAlerts.map((a) => ({
-          id: a.id ?? `${slug}-${a.alertId}`,
-          severity: a.severity,
-          title: a.title,
-          date: a.date,
-          detail: a.detail,
-        })),
-        embassy: profile.embassy ?? baseCountry.embassy,
-      };
+      // 5. If 200 OK, merge profile and update selected country via handleSelectCountry(matched, false)
+      const matched = mergeProfileIntoCountries(profile, countries);
 
       setCountries((prev) => {
         const exists = prev.some((c) => c.id === matched.id);
@@ -861,7 +524,7 @@ export default function SentinelPlatform({
           : [...prev, matched];
       });
       setSearchSource((data.dataSource as string) ?? "demo-seed");
-      handleSelectCountry(matched);
+      handleSelectCountry(matched, false);
     } catch {
       if (requestId !== searchRequestId.current) return;
       // 6. Graceful local fallback when API is offline
@@ -1027,27 +690,47 @@ export default function SentinelPlatform({
         {
           riskLevel: 1 | 2 | 3 | 4;
           riskCategory: RiskCategory;
+          riskRationale?: string;
+          metricBreakdown?: RiskMetricSignal[];
           lastUpdated: string;
           feedStatus: "live" | "cached" | "seed";
           sources: VerificationSource[];
+          liveBulletins?: LiveBulletinItem[];
         }
       >;
       if (advisories) {
         setCountries((prev) =>
-          prev.map((c) =>
-            advisories[c.id]
-              ? {
-                  ...c,
-                  riskLevel: advisories[c.id].riskLevel,
-                  riskCategory: advisories[c.id].riskCategory,
-                  lastUpdated: advisories[c.id].lastUpdated,
-                  feedStatus: advisories[c.id].feedStatus,
-                  sources: advisories[c.id].sources,
-                }
-              : c,
-          ),
+          prev.map((c) => {
+            const ov = advisories[c.id];
+            if (!ov) return c;
+            const liveAlerts: SafetyAlert[] = (ov.liveBulletins ?? []).map((lb) => ({
+              id: lb.id,
+              severity: lb.severity,
+              title: lb.title,
+              date: lb.date,
+              detail: lb.detail,
+              sourceName: lb.sourceName,
+              sourceUrl: lb.sourceUrl,
+              publishedAt: lb.publishedAt,
+              verifiedAt: lb.verifiedAt,
+            }));
+            const existingNonLive = c.alerts.filter((a) => !a.id.startsWith("live-"));
+            return {
+              ...c,
+              riskLevel: ov.riskLevel,
+              riskCategory: ov.riskCategory,
+              riskRationale: ov.riskRationale ?? c.riskRationale,
+              metricBreakdown: ov.metricBreakdown ?? c.metricBreakdown,
+              lastUpdated: ov.lastUpdated,
+              feedStatus: ov.feedStatus,
+              sources: ov.sources,
+              alerts: [...existingNonLive, ...liveAlerts],
+              requiredDocuments: getRequiredDocumentsForCountry(c.id, ov.riskLevel),
+            };
+          }),
         );
       }
+      await refreshCountryProfile(activeCountry.nameEn);
     } finally {
       setSyncingFeeds(false);
     }
@@ -1070,6 +753,7 @@ export default function SentinelPlatform({
           countrySlug: activeCountry.id,
           name,
           url,
+          scope: newSourceScope,
         }),
       });
       const data = await res.json();
@@ -1110,6 +794,138 @@ export default function SentinelPlatform({
       );
     } catch {
       // Keep optimistic removal
+    }
+  };
+
+  const handleAddBulletin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBulletinError(null);
+    try {
+      const res = await fetch("/api/admin/bulletins", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          countrySlug: activeCountry.id,
+          riskLevel: newBulletinLevel,
+          title: newBulletinTitle,
+          detail: newBulletinDetail,
+          sourceName: newBulletinSourceName || "Kemlu RI / Admin Verified",
+          sourceUrl: newBulletinSourceUrl,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setBulletinError(data.error ?? "Failed to publish bulletin.");
+        return;
+      }
+      const created = data.bulletin as SafetyAlert;
+      setCountries((prev) =>
+        prev.map((c) =>
+          c.id === activeCountry.id
+            ? { ...c, alerts: [created, ...c.alerts] }
+            : c,
+        ),
+      );
+      setNewBulletinTitle("");
+      setNewBulletinDetail("");
+      setNewBulletinSourceName("");
+      setNewBulletinSourceUrl("");
+      setBulletinFormOpen(false);
+    } catch {
+      setBulletinError("Network error while publishing bulletin.");
+    }
+  };
+
+  const handleDeleteBulletin = async (alert: SafetyAlert) => {
+    if (!alert.alertId) return;
+    setCountries((prev) =>
+      prev.map((c) =>
+        c.id === activeCountry.id
+          ? { ...c, alerts: c.alerts.filter((a) => a.id !== alert.id) }
+          : c,
+      ),
+    );
+    try {
+      await fetch(
+        `/api/admin/bulletins?slug=${encodeURIComponent(activeCountry.id)}&alertId=${alert.alertId}`,
+        { method: "DELETE" },
+      );
+    } catch {
+      // Keep optimistic removal
+    }
+  };
+
+  const handleSaveEmbassy = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setEmbassyError(null);
+    try {
+      const res = await fetch("/api/admin/embassies", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          countrySlug: activeCountry.id,
+          ...embassyDraft,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setEmbassyError(data.error ?? "Failed to update consular contact.");
+        return;
+      }
+      setCountries((prev) =>
+        prev.map((c) =>
+          c.id === activeCountry.id ? { ...c, embassy: data.embassy } : c,
+        ),
+      );
+      setEmbassyFormOpen(false);
+    } catch {
+      setEmbassyError("Network error while saving consular contact.");
+    }
+  };
+
+  const handleAddDocument = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDocError(null);
+    try {
+      const res = await fetch("/api/admin/documents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          countrySlug: activeCountry.id,
+          label: newDocLabel,
+          category: newDocCategory,
+          mandatory: true,
+          minRiskLevel: newDocMinRisk,
+          note: newDocNote,
+          sourceUrl: newDocSourceUrl,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setDocError(data.error ?? "Failed to save document rule.");
+        return;
+      }
+      const created = data.document as RequiredDocumentItem;
+      setCountries((prev) =>
+        prev.map((c) =>
+          c.id === activeCountry.id
+            ? {
+                ...c,
+                requiredDocuments: [
+                  ...(c.requiredDocuments ??
+                    getRequiredDocumentsForCountry(c.id, c.riskLevel)),
+                  created,
+                ],
+              }
+            : c,
+        ),
+      );
+      setNewDocLabel("");
+      setNewDocNote("");
+      setNewDocSourceUrl("");
+      setDocFormOpen(false);
+    } catch {
+      setDocError("Network error while saving document rule.");
     }
   };
 
@@ -1304,17 +1120,26 @@ export default function SentinelPlatform({
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-7 space-y-6">
         {/* Administrator Override Bar */}
         {role === "admin" && (
-          <section className="sentinel-no-print rounded-2xl bg-slate-900 text-white p-5 shadow-sm ring-1 ring-slate-800 border-l-4 border-l-teal-400 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-2.5 text-sm font-semibold">
-              <RefreshCw className="size-4 text-teal-400" />
-              <span>
-                Administrator Mode: Simulate Risk Level Change for{" "}
-                <span className="text-teal-300 font-bold">
-                  {activeCountry.nameEn}
+          <section className="sentinel-no-print rounded-2xl bg-slate-900 text-white p-5 shadow-sm ring-1 ring-slate-800 border-l-4 border-l-teal-400 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 text-sm font-semibold flex-1">
+              <div className="flex items-center gap-2 shrink-0">
+                <RefreshCw className="size-4 text-teal-400" />
+                <span>
+                  Admin Override:{" "}
+                  <span className="text-teal-300 font-bold">
+                    {activeCountry.nameEn}
+                  </span>
                 </span>
-              </span>
+              </div>
+              <input
+                type="text"
+                value={overrideRationale}
+                onChange={(e) => setOverrideRationale(e.target.value)}
+                placeholder="Verification rationale (e.g., Kemlu RI circular)"
+                className="flex-1 rounded-lg bg-slate-800 border border-slate-700 px-3 py-1.5 text-xs font-normal text-white placeholder:text-slate-400 focus:outline-none focus:border-teal-400"
+              />
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {([1, 2, 3, 4] as const).map((lvl) => (
                 <button
                   key={lvl}
@@ -1326,6 +1151,9 @@ export default function SentinelPlatform({
                         : lvl === 4
                           ? "CRITICAL"
                           : "ELEVATED";
+                    const rationaleText =
+                      overrideRationale.trim() ||
+                      `Administrator verified Level ${lvl} assessment.`;
                     setCountries((prev) =>
                       prev.map((c) =>
                         c.id === activeCountry.id
@@ -1333,9 +1161,14 @@ export default function SentinelPlatform({
                               ...c,
                               riskLevel: lvl,
                               riskCategory: nextCategory,
+                              riskRationale: rationaleText,
+                              requiredDocuments: getRequiredDocumentsForCountry(
+                                c.id,
+                                lvl,
+                              ),
                             }
-                          : c
-                      )
+                          : c,
+                      ),
                     );
                     try {
                       await fetch("/api/admin/destinations", {
@@ -1344,8 +1177,10 @@ export default function SentinelPlatform({
                         body: JSON.stringify({
                           countrySlug: activeCountry.id,
                           riskLevel: lvl,
+                          rationale: rationaleText,
                         }),
                       });
+                      await refreshCountryProfile(activeCountry.nameEn);
                     } catch {
                       // Keep optimistic UI state if offline
                     }
@@ -1917,6 +1752,36 @@ export default function SentinelPlatform({
                     {(isId && DESTINATION_TRANSLATIONS_ID[activeCountry.id]?.summary) ||
                       activeCountry.summary}
                   </p>
+                  {(activeCountry.metricBreakdown && activeCountry.metricBreakdown.length > 0) ||
+                  activeCountry.riskRationale ? (
+                    <div className="pt-1.5 space-y-1.5">
+                      {activeCountry.metricBreakdown &&
+                        activeCountry.metricBreakdown.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {activeCountry.metricBreakdown.map((metric, idx) => (
+                              <a
+                                key={`${metric.provider}-${idx}`}
+                                href={metric.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 rounded-full bg-white/80 hover:bg-white px-2.5 py-0.5 text-[10px] font-semibold text-[#021B43] ring-1 ring-slate-200/90 transition-colors"
+                              >
+                                <span>{metric.provider}:</span>
+                                <span className="font-mono text-[#00968A]">
+                                  L{metric.level}
+                                </span>
+                                <ExternalLink className="size-2.5 text-slate-400" />
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                      {activeCountry.riskRationale && (
+                        <p className="text-[11px] text-slate-600 leading-snug">
+                          {activeCountry.riskRationale}
+                        </p>
+                      )}
+                    </div>
+                  ) : null}
                 </div>
               </div>
 
@@ -1956,15 +1821,102 @@ export default function SentinelPlatform({
             <div id="advisories-section" className="sentinel-no-print grid grid-cols-1 lg:grid-cols-3 gap-6">
               {/* Active Safety Bulletins */}
               <div className="lg:col-span-2 sentinel-glass rounded-3xl p-6 space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-200/60 pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/60 pb-3">
                   <h4 className="text-base font-bold tracking-tight text-slate-900">
                     {t.platform.advisoriesTitle}
                   </h4>
-                  <span className="font-mono text-xs text-slate-500">
-                    {activeCountry.alerts.length}{" "}
-                    {isId ? "Buletin Aktif" : "Active Advisory"}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs text-slate-500">
+                      {activeCountry.alerts.length}{" "}
+                      {isId ? "Buletin Aktif" : "Active Advisory"}
+                    </span>
+                    {role === "admin" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewBulletinLevel(activeCountry.riskLevel);
+                          setBulletinFormOpen((v) => !v);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#021B43] hover:bg-[#032863] text-white px-2.5 py-1 text-[11px] font-semibold transition-colors"
+                      >
+                        <Plus className="size-3" /> Add Bulletin
+                      </button>
+                    )}
+                  </div>
                 </div>
+
+                {role === "admin" && bulletinFormOpen && (
+                  <form
+                    onSubmit={handleAddBulletin}
+                    className="rounded-2xl bg-white/80 p-4 ring-1 ring-slate-200/80 space-y-2.5"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                      <input
+                        type="text"
+                        value={newBulletinTitle}
+                        onChange={(e) => setNewBulletinTitle(e.target.value)}
+                        placeholder="Bulletin title"
+                        className="sm:col-span-3 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                      />
+                      <select
+                        value={newBulletinLevel}
+                        onChange={(e) =>
+                          setNewBulletinLevel(Number(e.target.value) as 1 | 2 | 3 | 4)
+                        }
+                        className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono"
+                      >
+                        <option value={1}>L1 INFO</option>
+                        <option value={2}>L2 WARN</option>
+                        <option value={3}>L3 HIGH</option>
+                        <option value={4}>L4 CRIT</option>
+                      </select>
+                    </div>
+                    <textarea
+                      value={newBulletinDetail}
+                      onChange={(e) => setNewBulletinDetail(e.target.value)}
+                      placeholder="Bulletin guidance detail for WNI..."
+                      rows={2}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                    />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={newBulletinSourceName}
+                        onChange={(e) => setNewBulletinSourceName(e.target.value)}
+                        placeholder="Source name (e.g., KBRI Tokyo)"
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                      />
+                      <input
+                        type="url"
+                        value={newBulletinSourceUrl}
+                        onChange={(e) => setNewBulletinSourceUrl(e.target.value)}
+                        placeholder="https://kemlu.go.id/..."
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                      />
+                    </div>
+                    {bulletinError && (
+                      <p role="alert" className="text-xs text-rose-600 font-medium">
+                        {bulletinError}
+                      </p>
+                    )}
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setBulletinFormOpen(false)}
+                        className="rounded-lg px-3 py-1 text-xs text-slate-600 hover:bg-slate-100"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        className="rounded-lg bg-[#00968A] text-white px-3 py-1 text-xs font-semibold hover:brightness-105"
+                      >
+                        Publish Bulletin
+                      </button>
+                    </div>
+                  </form>
+                )}
+
                 <div className="space-y-3">
                   {activeCountry.alerts.map((al) => {
                     const idAlert = isId
@@ -1975,13 +1927,25 @@ export default function SentinelPlatform({
                         key={al.id}
                         className="p-4 rounded-2xl bg-white/50 backdrop-blur-md ring-1 ring-white/80 border-l-4 border-l-[#00968A] space-y-1.5"
                       >
-                        <div className="flex items-center justify-between text-xs">
+                        <div className="flex items-center justify-between gap-2 text-xs">
                           <span className="font-mono text-[11px] font-semibold uppercase tracking-wider bg-white text-slate-800 px-2 py-0.5 rounded-md ring-1 ring-slate-200">
                             {al.severity}
                           </span>
-                          <span className="font-mono text-xs text-slate-500">
-                            {al.date}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-xs text-slate-500">
+                              {al.date}
+                            </span>
+                            {role === "admin" && al.alertId && al.alertId < 9000 && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteBulletin(al)}
+                                aria-label={`Deactivate ${al.title}`}
+                                className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                              >
+                                <Trash2 className="size-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </div>
                         <p className="font-bold text-sm text-slate-900">
                           {idAlert?.title ?? al.title}
@@ -1989,6 +1953,32 @@ export default function SentinelPlatform({
                         <p className="text-xs text-slate-600 leading-relaxed">
                           {idAlert?.detail ?? al.detail}
                         </p>
+                        {(al.sourceUrl || al.verifiedAt) && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
+                            {al.sourceUrl ? (
+                              <a
+                                href={al.sourceUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 font-semibold text-[#00968A] hover:underline"
+                              >
+                                <span>
+                                  {al.sourceName ||
+                                    (isId ? "Verifikasi Sumber" : "Verify Source")}
+                                </span>
+                                <ExternalLink className="size-3" />
+                              </a>
+                            ) : (
+                              <span />
+                            )}
+                            {al.verifiedAt && (
+                              <span className="font-mono text-[10px] text-slate-500">
+                                {isId ? "Terverifikasi" : "Verified"}:{" "}
+                                {al.verifiedAt.slice(0, 10)}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -2007,18 +1997,119 @@ export default function SentinelPlatform({
                         ? "Perlindungan Diplomatik (WNI)"
                         : "Diplomatic Protection (WNI)"}
                     </span>
-                    <div className="p-2 rounded-lg bg-teal-50 text-teal-700">
-                      <Building2 className="size-4" />
+                    <div className="flex items-center gap-1.5">
+                      {role === "admin" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEmbassyDraft({
+                              missionName: activeCountry.embassy.missionName,
+                              address: activeCountry.embassy.address,
+                              hotline: activeCountry.embassy.hotline,
+                              localEmergency:
+                                activeCountry.embassy.localEmergency,
+                              email: activeCountry.embassy.email,
+                              sourceUrl: activeCountry.embassy.sourceUrl ?? "",
+                            });
+                            setEmbassyFormOpen((v) => !v);
+                          }}
+                          className="rounded-lg bg-slate-100 hover:bg-slate-200 px-2 py-1 text-[10px] font-semibold text-slate-700"
+                        >
+                          {embassyFormOpen ? "Close" : "Verify / Edit"}
+                        </button>
+                      )}
+                      <div className="p-2 rounded-lg bg-teal-50 text-teal-700">
+                        <Building2 className="size-4" />
+                      </div>
                     </div>
                   </div>
-                  <div>
-                    <p className="font-bold text-sm text-slate-900">
-                      {localizedEmbassy.missionName}
-                    </p>
-                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                      {localizedEmbassy.address}
-                    </p>
-                  </div>
+                  {role === "admin" && embassyFormOpen ? (
+                    <form onSubmit={handleSaveEmbassy} className="space-y-2 text-xs">
+                      <input
+                        type="text"
+                        value={embassyDraft.missionName}
+                        onChange={(e) =>
+                          setEmbassyDraft((d) => ({
+                            ...d,
+                            missionName: e.target.value,
+                          }))
+                        }
+                        placeholder="Mission name"
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"
+                      />
+                      <input
+                        type="text"
+                        value={embassyDraft.address}
+                        onChange={(e) =>
+                          setEmbassyDraft((d) => ({ ...d, address: e.target.value }))
+                        }
+                        placeholder="Mission address"
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"
+                      />
+                      <input
+                        type="text"
+                        value={embassyDraft.hotline}
+                        onChange={(e) =>
+                          setEmbassyDraft((d) => ({ ...d, hotline: e.target.value }))
+                        }
+                        placeholder="Hotline"
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"
+                      />
+                      <input
+                        type="text"
+                        value={embassyDraft.localEmergency}
+                        onChange={(e) =>
+                          setEmbassyDraft((d) => ({
+                            ...d,
+                            localEmergency: e.target.value,
+                          }))
+                        }
+                        placeholder="Local emergency numbers"
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"
+                      />
+                      <input
+                        type="email"
+                        value={embassyDraft.email}
+                        onChange={(e) =>
+                          setEmbassyDraft((d) => ({ ...d, email: e.target.value }))
+                        }
+                        placeholder="Consular email"
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"
+                      />
+                      <input
+                        type="url"
+                        value={embassyDraft.sourceUrl}
+                        onChange={(e) =>
+                          setEmbassyDraft((d) => ({
+                            ...d,
+                            sourceUrl: e.target.value,
+                          }))
+                        }
+                        placeholder="Official Kemlu portal URL"
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"
+                      />
+                      {embassyError && (
+                        <p role="alert" className="text-rose-600 font-medium">
+                          {embassyError}
+                        </p>
+                      )}
+                      <button
+                        type="submit"
+                        className="w-full rounded-lg bg-[#00968A] text-white py-1.5 font-semibold"
+                      >
+                        Save &amp; Stamp Verification
+                      </button>
+                    </form>
+                  ) : (
+                    <div>
+                      <p className="font-bold text-sm text-slate-900">
+                        {localizedEmbassy.missionName}
+                      </p>
+                      <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                        {localizedEmbassy.address}
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 <div className="p-3.5 bg-white/50 backdrop-blur-md rounded-2xl ring-1 ring-white/80 font-mono text-xs space-y-1.5">
@@ -2031,6 +2122,28 @@ export default function SentinelPlatform({
                   <p className="text-teal-700 font-medium break-all">
                     {localizedEmbassy.email}
                   </p>
+                  {(activeCountry.embassy.sourceUrl ||
+                    activeCountry.embassy.verifiedAt) && (
+                    <div className="pt-1.5 mt-1.5 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-1 font-sans text-[11px]">
+                      {activeCountry.embassy.sourceUrl && (
+                        <a
+                          href={activeCountry.embassy.sourceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-semibold text-[#00968A] hover:underline"
+                        >
+                          <span>{isId ? "Portal Resmi KBRI" : "Official Mission"}</span>
+                          <ExternalLink className="size-3" />
+                        </a>
+                      )}
+                      {activeCountry.embassy.verifiedAt && (
+                        <span className="font-mono text-[10px] text-slate-500">
+                          {isId ? "Terverifikasi" : "Verified"}:{" "}
+                          {activeCountry.embassy.verifiedAt.slice(0, 10)}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -2091,7 +2204,7 @@ export default function SentinelPlatform({
                       <p className="text-[11px] text-slate-500 truncate">
                         {src.url}
                       </p>
-                      <div className="flex items-center gap-2 pt-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                         <span
                           className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ${
                             src.origin === "ADMIN"
@@ -2107,12 +2220,27 @@ export default function SentinelPlatform({
                               ? "Feed Otomatis"
                               : "Automated Feed"}
                         </span>
+                        {src.scope && (
+                          <span className="font-mono text-[9px] font-semibold px-1.5 py-0.5 rounded-md bg-white text-[#021B43] ring-1 ring-slate-200">
+                            {src.scope.replace("_", " ")}
+                          </span>
+                        )}
+                        {src.httpStatus && (
+                          <span className="font-mono text-[9px] font-semibold px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20">
+                            HTTP {src.httpStatus}
+                          </span>
+                        )}
                         {src.publishedAt && (
                           <span className="text-[10px] text-slate-500">
                             {formatUpdatedLabel(src.publishedAt)}
                           </span>
                         )}
                       </div>
+                      {src.summary && (
+                        <p className="text-[11px] text-slate-600 line-clamp-2 pt-0.5">
+                          {src.summary}
+                        </p>
+                      )}
                     </a>
                     {role === "admin" && src.origin === "ADMIN" && (
                       <button
@@ -2133,12 +2261,24 @@ export default function SentinelPlatform({
                   onSubmit={handleAddSource}
                   className="pt-3 border-t border-slate-200/60 flex flex-col sm:flex-row gap-2"
                 >
+                  <select
+                    value={newSourceScope}
+                    onChange={(e) => setNewSourceScope(e.target.value as SourceScope)}
+                    aria-label="Source verification scope"
+                    className="sm:w-36 rounded-xl border border-white/80 bg-white/75 px-2.5 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#00968A]"
+                  >
+                    <option value="GENERAL">GENERAL</option>
+                    <option value="RISK_LEVEL">RISK LEVEL</option>
+                    <option value="BULLETIN">BULLETIN</option>
+                    <option value="CONSULAR">CONSULAR</option>
+                    <option value="DOCUMENTS">DOCUMENTS</option>
+                  </select>
                   <input
                     type="text"
                     value={newSourceName}
                     onChange={(e) => setNewSourceName(e.target.value)}
                     placeholder="Source title (e.g., KBRI Tokyo Notice)"
-                    className="sm:w-64 rounded-xl border border-white/80 bg-white/65 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-500 focus:outline-none focus:bg-white focus:border-[#00968A]"
+                    className="sm:w-56 rounded-xl border border-white/80 bg-white/65 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-500 focus:outline-none focus:bg-white focus:border-[#00968A]"
                   />
                   <input
                     type="url"
@@ -2168,9 +2308,103 @@ export default function SentinelPlatform({
               countryNameId={activeCountry.nameId}
               riskLevel={activeCountry.riskLevel}
               embassy={activeCountry.embassy}
-              documents={getRequiredDocumentsForCountry(
-                activeCountry.id || activeCountry.iso || activeCountry.nameEn,
-              )}
+              documents={
+                activeCountry.requiredDocuments ??
+                getRequiredDocumentsForCountry(
+                  activeCountry.id || activeCountry.iso || activeCountry.nameEn,
+                  activeCountry.riskLevel,
+                )
+              }
+              footerSlot={
+                role === "admin" ? (
+                  <div className="mt-4 pt-4 border-t border-slate-200/70 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-[#021B43]">
+                        Admin: Manage Required Documents
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setDocFormOpen((v) => !v)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#021B43] text-white px-2.5 py-1 text-[11px] font-semibold"
+                      >
+                        <Plus className="size-3" />{" "}
+                        {docFormOpen ? "Close" : "Add / Verify Document"}
+                      </button>
+                    </div>
+                    {docFormOpen && (
+                      <form
+                        onSubmit={handleAddDocument}
+                        className="rounded-2xl bg-white/80 p-3.5 ring-1 ring-slate-200/80 space-y-2 text-xs"
+                      >
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <input
+                            type="text"
+                            value={newDocLabel}
+                            onChange={(e) => setNewDocLabel(e.target.value)}
+                            placeholder="Document requirement label"
+                            className="sm:col-span-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"
+                          />
+                          <select
+                            value={newDocCategory}
+                            onChange={(e) =>
+                              setNewDocCategory(
+                                e.target.value as RequiredDocumentItem["category"],
+                              )
+                            }
+                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"
+                          >
+                            <option value="Visa & Permit">Visa &amp; Permit</option>
+                            <option value="Identity">Identity</option>
+                            <option value="Health & Insurance">Health &amp; Insurance</option>
+                            <option value="Diplomatic & Travel">Diplomatic &amp; Travel</option>
+                          </select>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <input
+                            type="url"
+                            value={newDocSourceUrl}
+                            onChange={(e) => setNewDocSourceUrl(e.target.value)}
+                            placeholder="Official rule URL (https://...)"
+                            className="sm:col-span-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"
+                          />
+                          <select
+                            value={newDocMinRisk}
+                            onChange={(e) =>
+                              setNewDocMinRisk(Number(e.target.value) as 1 | 2 | 3 | 4)
+                            }
+                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono"
+                          >
+                            <option value={1}>All Levels (L1+)</option>
+                            <option value={2}>Elevated (L2+)</option>
+                            <option value={3}>High Caution (L3+)</option>
+                            <option value={4}>Critical Only (L4)</option>
+                          </select>
+                        </div>
+                        <input
+                          type="text"
+                          value={newDocNote}
+                          onChange={(e) => setNewDocNote(e.target.value)}
+                          placeholder="Guidance note for WNI travelers"
+                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"
+                        />
+                        {docError && (
+                          <p role="alert" className="text-rose-600 font-medium">
+                            {docError}
+                          </p>
+                        )}
+                        <div className="flex justify-end">
+                          <button
+                            type="submit"
+                            className="rounded-lg bg-[#00968A] text-white px-3 py-1.5 font-semibold"
+                          >
+                            Save Document Requirement
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+                ) : undefined
+              }
             />
           </section>
         )}

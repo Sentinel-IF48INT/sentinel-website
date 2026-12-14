@@ -4,6 +4,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   Check,
   ClipboardCheck,
+  Clock,
+  ExternalLink,
   FileCheck2,
   FileDown,
   RotateCcw,
@@ -31,6 +33,7 @@ interface DocumentChecklistProps {
   riskLevel: 1 | 2 | 3 | 4;
   documents: RequiredDocumentItem[];
   embassy?: EmbassySummary;
+  footerSlot?: React.ReactNode;
 }
 
 interface ChecklistState {
@@ -75,6 +78,7 @@ export function DocumentChecklist({
   riskLevel,
   documents,
   embassy,
+  footerSlot,
 }: DocumentChecklistProps) {
   const { lang } = useLanguage();
   const isId = lang === "id";
@@ -349,13 +353,9 @@ export function DocumentChecklist({
                 doc.label.toLowerCase().includes("lapor diri"));
 
             return (
-              <button
+              <div
                 key={doc.id}
-                type="button"
-                role="checkbox"
-                aria-checked={isChecked}
-                onClick={() => handleToggle(doc.id)}
-                className={`group flex w-full items-start gap-3.5 rounded-xl p-3.5 text-left transition-all duration-150 ${
+                className={`group flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 rounded-xl p-3.5 transition-all duration-150 ${
                   isChecked
                     ? "bg-emerald-50/80 ring-1 ring-emerald-500/30"
                     : isCriticalLaporDiri
@@ -363,70 +363,101 @@ export function DocumentChecklist({
                       : "bg-white/50 backdrop-blur-md ring-1 ring-white/80 hover:bg-white/75"
                 }`}
               >
-                <span
-                  aria-hidden="true"
-                  className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
-                    isChecked
-                      ? "border-emerald-600 bg-emerald-600 text-white shadow-xs"
-                      : "border-slate-300 bg-white text-transparent group-hover:border-teal-500"
-                  }`}
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={isChecked}
+                  onClick={() => handleToggle(doc.id)}
+                  className="flex flex-1 min-w-0 items-start gap-3.5 text-left"
                 >
-                  <Check className="h-3.5 w-3.5 stroke-[2.75]" />
-                </span>
+                  <span
+                    aria-hidden="true"
+                    className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
+                      isChecked
+                        ? "border-emerald-600 bg-emerald-600 text-white shadow-xs"
+                        : "border-slate-300 bg-white text-transparent group-hover:border-teal-500"
+                    }`}
+                  >
+                    <Check className="h-3.5 w-3.5 stroke-[2.75]" />
+                  </span>
 
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`font-sans text-sm font-semibold transition-colors ${
-                        isChecked
-                          ? "text-emerald-900 line-through decoration-emerald-600/70"
-                          : "text-slate-800"
-                      }`}
-                    >
-                      {doc.label}
-                    </span>
-
-                    <span
-                      className={`inline-flex items-center rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold ring-1 ${
-                        CATEGORY_STYLES[doc.category]
-                      }`}
-                    >
-                      {categoryLabel(doc.category)}
-                    </span>
-
-                    {doc.mandatory ? (
-                      <span className="inline-flex items-center rounded-md bg-slate-900/5 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-slate-600">
-                        {isId ? "Wajib" : "Mandatory"}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`font-sans text-sm font-semibold transition-colors ${
+                          isChecked
+                            ? "text-emerald-900 line-through decoration-emerald-600/70"
+                            : "text-slate-800"
+                        }`}
+                      >
+                        {doc.label}
                       </span>
-                    ) : (
-                      <span className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-500">
-                        {isId ? "Disarankan" : "Advisory"}
+
+                      <span
+                        className={`inline-flex items-center rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold ring-1 ${
+                          CATEGORY_STYLES[doc.category]
+                        }`}
+                      >
+                        {categoryLabel(doc.category)}
                       </span>
+
+                      {doc.mandatory ? (
+                        <span className="inline-flex items-center rounded-md bg-slate-900/5 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+                          {isId ? "Wajib" : "Mandatory"}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-500">
+                          {isId ? "Disarankan" : "Advisory"}
+                        </span>
+                      )}
+
+                      {isCriticalLaporDiri && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-rose-700 ring-1 ring-rose-600/20">
+                          <ShieldAlert className="h-3 w-3" />
+                          {isId ? "PROTOKOL KRITIS" : "CRITICAL PROTOCOL"}
+                        </span>
+                      )}
+                    </div>
+
+                    {doc.note && (
+                      <p
+                        className={`mt-1 text-xs leading-relaxed ${
+                          isChecked ? "text-emerald-800/75" : "text-slate-500"
+                        }`}
+                      >
+                        {doc.note}
+                      </p>
                     )}
+                  </div>
+                </button>
 
-                    {isCriticalLaporDiri && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-rose-700 ring-1 ring-rose-600/20">
-                        <ShieldAlert className="h-3 w-3" />
-                        {isId ? "PROTOKOL KRITIS" : "CRITICAL PROTOCOL"}
+                {(doc.sourceUrl || doc.verifiedAt) && (
+                  <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1.5 pl-8 sm:pl-0 shrink-0">
+                    {doc.sourceUrl && (
+                      <a
+                        href={doc.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg bg-white/90 hover:bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-[#021B43] hover:text-[#00968A] ring-1 ring-slate-200/80 transition-colors"
+                      >
+                        <span>{isId ? "Aturan Resmi" : "Verify Rule"}</span>
+                        <ExternalLink className="h-3 w-3 text-[#00968A]" />
+                      </a>
+                    )}
+                    {doc.verifiedAt && (
+                      <span className="inline-flex items-center gap-1 font-mono text-[10px] text-slate-500">
+                        <Clock className="h-2.5 w-2.5 text-[#00968A]" />
+                        {doc.verifiedAt.slice(0, 10)}
                       </span>
                     )}
                   </div>
-
-                  {doc.note && (
-                    <p
-                      className={`mt-1 text-xs leading-relaxed ${
-                        isChecked ? "text-emerald-800/75" : "text-slate-500"
-                      }`}
-                    >
-                      {doc.note}
-                    </p>
-                  )}
-                </div>
-              </button>
+                )}
+              </div>
             );
           })}
         </div>
       )}
+      {footerSlot}
       </div>
 
       {/* Dedicated A4 Print / Save-as-PDF Dossier */}
@@ -514,6 +545,12 @@ export function DocumentChecklist({
                       {doc.note && (
                         <p className="text-slate-600 mt-0.5 leading-relaxed">
                           {doc.note}
+                        </p>
+                      )}
+                      {doc.sourceUrl && (
+                        <p className="text-[10px] text-slate-500 mt-0.5 break-all">
+                          Source: {doc.sourceUrl}
+                          {doc.verifiedAt ? ` (Verified ${doc.verifiedAt.slice(0, 10)})` : ""}
                         </p>
                       )}
                     </td>

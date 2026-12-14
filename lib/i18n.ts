@@ -182,8 +182,8 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     },
     platform: {
       searchSectionTitle: "Destination Safety Search",
-      searchIndexHint: "Global index · 15 WNI-verified priority + all countries",
-      searchPlaceholder: "Search any country (e.g., Japan, Jepang, France, Syria...)",
+      searchIndexHint: "Global index · 20 WNI-verified priority + all countries",
+      searchPlaceholder: "Search any country (e.g., Japan, Malaysia, Saudi Arabia, Syria...)",
       searchButton: "Search",
       searchingButton: "Searching...",
       resetView: "Reset Map",
@@ -298,8 +298,8 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     },
     platform: {
       searchSectionTitle: "Pencarian Keamanan Destinasi",
-      searchIndexHint: "Indeks global · 15 prioritas terverifikasi WNI + semua negara",
-      searchPlaceholder: "Cari negara tujuan (mis. Jepang, Japan, Prancis, Suriah...)",
+      searchIndexHint: "Indeks global · 20 prioritas terverifikasi WNI + semua negara",
+      searchPlaceholder: "Cari negara tujuan (mis. Jepang, Malaysia, Arab Saudi, Suriah...)",
       searchButton: "Cari",
       searchingButton: "Mencari...",
       resetView: "Atur Ulang Peta",

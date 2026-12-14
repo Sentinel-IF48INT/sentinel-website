@@ -2,10 +2,12 @@
  * SENTINEL — Shared In-Memory Store for `demo-seed` Mode (server-only).
  *
  * Used ONLY when DATABASE_URL is omitted so that registration, watchlist
- * persistence, and admin risk overrides work seamlessly without PostgreSQL.
+ * persistence, and admin verification overrides work seamlessly without PostgreSQL.
  */
 
+import type { RequiredDocumentItem } from "./destination-catalog";
 import { UserRole, type RiskCategory, type RiskLevel } from "./models";
+import type { AuthorityTier, SourceScope } from "./source-validator";
 
 export interface DemoUserRecord {
   user_id: number;
@@ -32,8 +34,51 @@ export interface DemoSourceRecord {
   name: string;
   url: string;
   origin: "AUTOMATED" | "ADMIN";
+  scope: SourceScope;
+  summary?: string;
+  authorityTier?: AuthorityTier;
+  httpStatus?: number | null;
   publishedAt?: string;
+  verifiedAt?: string;
   fetchedAt: string;
+}
+
+export interface DemoRiskOverrideRecord {
+  riskLevel: RiskLevel;
+  riskCategory: RiskCategory;
+  rationale: string;
+  sourceUrl?: string;
+  updatedAt: string;
+}
+
+export interface DemoBulletinRecord {
+  id: string;
+  alertId: number;
+  slug: string;
+  riskLevel: RiskLevel;
+  title: string;
+  detail: string;
+  isActive: boolean;
+  sourceName: string;
+  sourceUrl: string;
+  publishedAt: string;
+  verifiedAt: string;
+}
+
+export interface DemoEmbassyRecord {
+  slug: string;
+  missionName: string;
+  address: string;
+  hotline: string;
+  localEmergency: string;
+  email: string;
+  sourceUrl: string;
+  verifiedAt: string;
+}
+
+export interface DemoDocumentRecord extends RequiredDocumentItem {
+  slug: string;
+  minRiskLevel: RiskLevel;
 }
 
 export interface DemoPasswordResetTokenRecord {
@@ -48,14 +93,15 @@ export interface DemoPasswordResetTokenRecord {
 interface DemoStoreState {
   users: DemoUserRecord[];
   watchlists: Map<number, DemoWatchlistRecord[]>;
-  riskOverrides: Map<
-    string,
-    { riskLevel: RiskLevel; riskCategory: RiskCategory; updatedAt: string }
-  >;
+  riskOverrides: Map<string, DemoRiskOverrideRecord>;
   customSources: Map<string, DemoSourceRecord[]>;
+  bulletinOverrides: Map<string, DemoBulletinRecord[]>;
+  embassyOverrides: Map<string, DemoEmbassyRecord>;
+  documentOverrides: Map<string, DemoDocumentRecord[]>;
   passwordResetTokens: DemoPasswordResetTokenRecord[];
   nextUserId: number;
   nextWatchlistId: number;
+  nextBulletinId: number;
   nextResetTokenId: number;
 }
 
@@ -79,7 +125,7 @@ function createInitialStore(): DemoStoreState {
       watchlist_id: 2,
       user_id: 1,
       slug: "aus",
-      country_id: 2,
+      country_id: 4,
       reminder_note: null,
       saved_at: "2026-10-20T08:05:00.000Z",
     },
@@ -87,7 +133,7 @@ function createInitialStore(): DemoStoreState {
       watchlist_id: 3,
       user_id: 1,
       slug: "syr",
-      country_id: 4,
+      country_id: 18,
       reminder_note: "Do not travel — L4 active conflict.",
       saved_at: "2026-10-20T08:10:00.000Z",
     },
@@ -119,9 +165,13 @@ function createInitialStore(): DemoStoreState {
     watchlists,
     riskOverrides: new Map(),
     customSources: new Map(),
+    bulletinOverrides: new Map(),
+    embassyOverrides: new Map(),
+    documentOverrides: new Map(),
     passwordResetTokens: [],
     nextUserId: 3,
     nextWatchlistId: 4,
+    nextBulletinId: 1000,
     nextResetTokenId: 1,
   };
 }

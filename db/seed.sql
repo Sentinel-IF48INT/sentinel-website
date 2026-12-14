@@ -1,15 +1,12 @@
 -- ============================================================================
---  SENTINEL — Seed data (demo accounts + 15 whitelisted benchmark destinations)
+--  SENTINEL — Seed data (demo accounts + 20 high-yield WNI destinations)
 --  Run after schema.sql:  psql -U postgres -d sentinel -f db/seed.sql
 --  Demo password for BOTH accounts:  Sentinel@2026
 --
---  Week #8: extended from 4 to all 15 benchmark countries (UC-1 / UC-10 / UC-2).
---  ORDER MATTERS — country_id (SERIAL) follows lib/destination-catalog.ts so the
---  PostgreSQL data source and the "demo-seed" fallback expose identical ids:
---    1 JPN | 2 AUS | 3 FRA | 4 SYR | 5 CHE | 6 SGP | 7 NZL | 8 THA
---    9 TUR | 10 BRA | 11 EGY | 12 MLI | 13 HTI | 14 YEM | 15 SOM
---  Exactly one alert and one KBRI contact per destination, inserted in the same
---  order, so alert_id = contact_id = country_id. All hotlines are DEMO values.
+--  ORDER MATTERS — country_id (SERIAL) follows lib/destination-catalog.ts so
+--  PostgreSQL and the "demo-seed" fallback expose identical identifiers:
+--    1 JPN | 2 SGP | 3 MYS | 4 AUS | 5 KOR | 6 TWN | 7 HKG | 8 VNM | 9 THA | 10 SAU
+--   11 ARE | 12 FRA | 13 GBR | 14 DEU | 15 USA | 16 TUR | 17 EGY | 18 SYR | 19 YEM | 20 SDN
 -- ============================================================================
 
 INSERT INTO Users (email, username, first_name, last_name, user_role, password_hash) VALUES
@@ -18,57 +15,73 @@ INSERT INTO Users (email, username, first_name, last_name, user_role, password_h
 ('dimas.handoko@email.com', 'dimashandoko', 'Dimas', 'Handoko', 'ADMINISTRATOR',
  'scrypt$d1a5a0c0c0ffee00b1015000000000a1$bd4a6e5e583908abf975c60a7b070013543aa929deb524be0ffbf759e6cce8a0');
 
-INSERT INTO Destination (country_name, iso_alpha_3_code, is_whitelisted, risk_category, general_info) VALUES
-('Japan',       'JPN', TRUE, 'LOW',      'Exercise normal safety precautions. Japan maintains very low violent crime rates and high public transport reliability for WNI travelers.'),
-('Australia',   'AUS', TRUE, 'LOW',      'Exercise normal precautions. Urban centers are safe; observe biosecurity rules and seasonal bushfire advisories.'),
-('France',      'FRA', TRUE, 'ELEVATED', 'Exercise increased caution in France due to elevated Vigipirate security posture, urban demonstrations, and transit pickpocketing.'),
-('Syria',       'SYR', TRUE, 'CRITICAL', 'DO NOT TRAVEL. Ongoing armed hostilities, airstrikes, unexploded ordnance, and severe infrastructure damage.'),
-('Switzerland', 'CHE', TRUE, 'LOW',      'Exercise normal precautions. Public security and infrastructure across Swiss cantons remain highly stable.'),
-('Singapore',   'SGP', TRUE, 'LOW',      'Exercise normal precautions. Singapore enforces strict public order regulations and maintains very low crime rates.'),
-('New Zealand', 'NZL', TRUE, 'LOW',      'Exercise normal safety precautions. New Zealand has a stable security environment and strong emergency infrastructure.'),
-('Thailand',    'THA', TRUE, 'ELEVATED', 'Exercise increased caution due to periodic rallies in Bangkok and martial law restrictions in far southern border provinces.'),
-('Turkey',      'TUR', TRUE, 'ELEVATED', 'Reconsider travel to southeastern border zones and exercise increased caution nationwide due to security operations.'),
-('Brazil',      'BRA', TRUE, 'ELEVATED', 'Exercise increased caution in Brazil due to high rates of urban armed robbery and gang activity in informal settlements.'),
-('Egypt',       'EGY', TRUE, 'ELEVATED', 'Reconsider travel to North Sinai and Western Desert border corridors due to militant operations and military exclusion zones.'),
-('Mali',        'MLI', TRUE, 'CRITICAL', 'DO NOT TRAVEL. Critical threat of armed conflict, kidnapping, and IED attacks across Mali.'),
-('Haiti',       'HTI', TRUE, 'CRITICAL', 'DO NOT TRAVEL. Widespread armed gang violence, kidnapping for ransom, and severe infrastructure disruption.'),
-('Yemen',       'YEM', TRUE, 'CRITICAL', 'DO NOT TRAVEL. Active military conflict, Red Sea maritime/aerial strikes, landmines, and acute humanitarian crisis.'),
-('Somalia',     'SOM', TRUE, 'CRITICAL', 'DO NOT TRAVEL. Extreme threat of terrorist bombings, kidnapping, and maritime piracy off the Horn of Africa.');
+INSERT INTO Destination (country_name, iso_alpha_3_code, is_whitelisted, risk_category, risk_level, risk_rationale, general_info) VALUES
+('Japan',                'JPN', TRUE, 'LOW',      1, 'Seed baseline; live evaluation driven by multi-source advisories.', 'Exercise normal safety precautions. Japan maintains very low violent crime rates and high public transport reliability for WNI travelers.'),
+('Singapore',            'SGP', TRUE, 'LOW',      1, 'Seed baseline; live evaluation driven by multi-source advisories.', 'Exercise normal precautions. Singapore enforces strict public order regulations and maintains very low crime rates.'),
+('Malaysia',             'MYS', TRUE, 'LOW',      1, 'Seed baseline; live evaluation driven by multi-source advisories.', 'Exercise normal precautions. Major urban corridors are stable; exercise maritime caution off eastern Sabah and safeguard travel documents.'),
+('Australia',            'AUS', TRUE, 'LOW',      1, 'Seed baseline; live evaluation driven by multi-source advisories.', 'Exercise normal precautions. Urban centers are safe; observe strict biosecurity rules and seasonal bushfire advisories.'),
+('South Korea',          'KOR', TRUE, 'LOW',      1, 'Seed baseline; live evaluation driven by multi-source advisories.', 'Exercise normal safety precautions. South Korea maintains low violent crime; monitor civil defense alerts and avoid DMZ restricted zones.'),
+('Taiwan',               'TWN', TRUE, 'LOW',      1, 'Seed baseline; live evaluation driven by multi-source advisories.', 'Exercise normal precautions. Taiwan has low violent crime and strong emergency services; observe typhoon and earthquake alerts.'),
+('Hong Kong',            'HKG', TRUE, 'LOW',      1, 'Seed baseline; live evaluation driven by multi-source advisories.', 'Exercise normal precautions. Public transit is reliable and street crime is low; observe local laws and seasonal typhoon signals.'),
+('Vietnam',              'VNM', TRUE, 'LOW',      1, 'Seed baseline; live evaluation driven by multi-source advisories.', 'Exercise normal precautions. Vietnam is welcoming for ASEAN travelers; watch for motorbike traffic and petty theft in crowded markets.'),
+('Thailand',             'THA', TRUE, 'ELEVATED', 2, 'Seed baseline; live evaluation driven by multi-source advisories.', 'Exercise increased caution due to periodic rallies in Bangkok and martial law restrictions in far southern border provinces.'),
+('Saudi Arabia',         'SAU', TRUE, 'ELEVATED', 2, 'Seed baseline; live evaluation driven by multi-source advisories.', 'Exercise increased caution due to regional security tensions near the Yemen border and strict pilgrim/Umrah visa compliance rules.'),
+('United Arab Emirates', 'ARE', TRUE, 'LOW',      1, 'Seed baseline; live evaluation driven by multi-source advisories.', 'Exercise normal precautions. Major transit hubs (Dubai, Abu Dhabi) maintain high security; comply with strict local medication and cyber laws.'),
+('France',               'FRA', TRUE, 'ELEVATED', 2, 'Seed baseline; live evaluation driven by multi-source advisories.', 'Exercise increased caution in France due to elevated Vigipirate security posture, urban demonstrations, and transit pickpocketing.'),
+('United Kingdom',       'GBR', TRUE, 'ELEVATED', 2, 'Seed baseline; live evaluation driven by multi-source advisories.', 'Exercise increased caution due to national terrorism threat posture and opportunistic phone snatching in central London.'),
+('Germany',              'DEU', TRUE, 'LOW',      1, 'Seed baseline; live evaluation driven by multi-source advisories.', 'Exercise normal precautions. Germany maintains high public infrastructure reliability; remain alert at major rail hubs and public events.'),
+('United States',        'USA', TRUE, 'LOW',      1, 'Seed baseline; live evaluation driven by multi-source advisories.', 'Exercise normal precautions. Observe local urban safety guidance, severe weather alerts, and strict U.S. CBP entry interview rules.'),
+('Turkey',               'TUR', TRUE, 'ELEVATED', 3, 'Seed baseline; live evaluation driven by multi-source advisories.', 'Reconsider travel to southeastern border zones and exercise increased caution nationwide due to security operations and seismic risk.'),
+('Egypt',                'EGY', TRUE, 'ELEVATED', 3, 'Seed baseline; live evaluation driven by multi-source advisories.', 'Reconsider travel to North Sinai and Western Desert border corridors due to militant operations and military exclusion zones.'),
+('Syria',                'SYR', TRUE, 'CRITICAL', 4, 'Seed baseline; live evaluation driven by multi-source advisories.', 'DO NOT TRAVEL. Ongoing armed hostilities, airstrikes, unexploded ordnance, and severe infrastructure damage.'),
+('Yemen',                'YEM', TRUE, 'CRITICAL', 4, 'Seed baseline; live evaluation driven by multi-source advisories.', 'DO NOT TRAVEL. Active military conflict, Red Sea maritime/aerial strikes, landmines, and acute humanitarian crisis.'),
+('Sudan',                'SDN', TRUE, 'CRITICAL', 4, 'Seed baseline; live evaluation driven by multi-source advisories.', 'DO NOT TRAVEL. Armed conflict across Khartoum and Darfur, disrupted airspace, and severely limited consular access.');
 
-INSERT INTO SafetyAlert (destination_country_id, risk_level, title, detail, is_active) VALUES
-(1,  1, 'Seismic & Tsunami Preparedness Protocol',            'Monitor Japan Meteorological Agency (JMA) advisories and local ward evacuation signs.', TRUE),
-(2,  1, 'Biosecurity & Coastal Rip Current Advisory',         'Declare all food/plant items at border control and swim only between patrolled beach flags.', TRUE),
-(3,  2, 'Vigipirate Heightened Security Posture',             'Expect armed patrols and bag checks at major transport terminals, museums, and public squares.', TRUE),
-(4,  4, 'CRITICAL: Active Armed Conflict & Mandatory Registration', 'All WNI remaining in Syria must maintain daily contact with the KBRI Damascus Protection Task Force.', TRUE),
-(5,  1, 'Alpine Weather & Rail Transit Notice',               'Observe high-altitude trail warnings and keep valuables secure at Geneva and Zurich rail hubs.', TRUE),
-(6,  1, 'Strict Customs & E-Vaporizer Prohibition',           'Importing e-cigarettes/vapes or controlled medications without prior permit carries strict penalties.', TRUE),
-(7,  1, 'Alpine Tramping & Geothermal Safety',                'Register backcountry routes with DOC and stay on marked boardwalks in geothermal zones.', TRUE),
-(8,  2, 'Southern Border Provinces Security Advisory',        'Avoid non-essential travel to Yala, Pattani, Narathiwat, and southern Songkhla provinces.', TRUE),
-(9,  3, 'Restricted 10-km Syrian Border Zone',                'Avoid travel near Hatay, Kilis, Gaziantep, Sanliurfa, and Mardin border zones.', TRUE),
-(10, 2, 'Urban Armed Robbery & Favela Exclusion',             'Do not enter informal housing developments (favelas) and use only registered transit at night.', TRUE),
-(11, 3, 'North Sinai & Western Desert Exclusion Zones',       'Civilian travel to North Sinai and Libyan border corridors is strictly prohibited.', TRUE),
-(12, 4, 'CRITICAL: Armed Conflict & Kidnapping Threat',       'Armed groups actively target transport corridors and foreign nationals. Remote consular support via KBRI Dakar.', TRUE),
-(13, 4, 'CRITICAL: State of Emergency & Gang Blockades',      'WNI in Haiti should shelter in place and contact KBRI Havana immediately for evacuation coordination.', TRUE),
-(14, 4, 'CRITICAL: Aerial Strike Hazard & Evacuation Corridor', 'Coordinate overland evacuation clearance via KBRI Muscat (Oman).', TRUE),
-(15, 4, 'CRITICAL: Complex Terrorist Threat',                 'Frequent mortar and VBIED attacks in Mogadishu. Remote protection coordinated via KBRI Nairobi.', TRUE);
+INSERT INTO SafetyAlert (destination_country_id, risk_level, title, detail, is_active, source_name, source_url, published_at, verified_at) VALUES
+(1,  1, 'Seismic & Tsunami Preparedness Protocol',                    'Monitor Japan Meteorological Agency (JMA) advisories and local ward evacuation signs.', TRUE, 'Japan Meteorological Agency (JMA)', 'https://www.jma.go.jp/jma/indexe.html', '2026-10-15T00:00:00Z', '2026-10-20T00:00:00Z'),
+(2,  1, 'Strict Customs & E-Vaporizer Prohibition',                   'Importing e-cigarettes/vapes or controlled medications without prior permit carries strict penalties.', TRUE, 'Immigration & Checkpoints Authority (ICA)', 'https://www.ica.gov.sg/enter-transit-depart', '2026-10-10T00:00:00Z', '2026-10-20T00:00:00Z'),
+(3,  1, 'MDAC Arrival Declaration & Eastern Sabah Maritime Zone',     'Submit the Malaysia Digital Arrival Card (MDAC) within 3 days before arrival and exercise caution in eastern Sabah coastal waters.', TRUE, 'Immigration Department of Malaysia (JIM)', 'https://imigresen-online.imi.gov.my/mdac/main', '2026-10-18T00:00:00Z', '2026-10-20T00:00:00Z'),
+(4,  1, 'Biosecurity & Coastal Rip Current Advisory',                 'Declare all food/plant items at border control and swim only between patrolled beach flags.', TRUE, 'Australian Border Force (ABF)', 'https://www.abf.gov.au/entering-and-leaving-australia', '2026-10-12T00:00:00Z', '2026-10-20T00:00:00Z'),
+(5,  1, 'K-ETA / Q-CODE & Inter-Korean Border Protocol',              'Verify visa or K-ETA requirements before departure and stay clear of unauthorized DMZ border areas.', TRUE, 'Korea Immigration Service (HiKorea)', 'https://www.k-eta.go.kr/', '2026-10-16T00:00:00Z', '2026-10-20T00:00:00Z'),
+(6,  1, 'Typhoon & Seismic Preparedness (CWA)',                       'Follow Central Weather Administration (CWA) typhoon alerts and mountain trail closures; register via KDEI Taipei.', TRUE, 'Central Weather Administration Taiwan', 'https://www.cwa.gov.tw/eng/', '2026-10-15T00:00:00Z', '2026-10-20T00:00:00Z'),
+(7,  1, 'Visa-Free Entry & Typhoon Signal Compliance',                'Monitor Hong Kong Observatory (HKO) Signal 8+ notices and carry passport identification at all times.', TRUE, 'Hong Kong Immigration Department', 'https://www.immd.gov.hk/eng/services/visas/visit-transit/visit-visa-entry-permit.html', '2026-10-14T00:00:00Z', '2026-10-20T00:00:00Z'),
+(8,  1, 'ASEAN Visa-Free Entry & Road Traffic Safety',                'WNI enjoy 30-day visa-free entry; use licensed taxis/ride-hailing and monitor typhoon advisories in central/northern provinces.', TRUE, 'Vietnam Immigration Department', 'https://evisa.gov.vn/', '2026-10-15T00:00:00Z', '2026-10-20T00:00:00Z'),
+(9,  2, 'Southern Border Provinces Security Advisory',                'Avoid non-essential travel to Yala, Pattani, Narathiwat, and southern Songkhla provinces.', TRUE, 'UK FCDO / Thai Immigration Bureau', 'https://www.gov.uk/foreign-travel-advice/thailand', '2026-10-16T00:00:00Z', '2026-10-19T00:00:00Z'),
+(10, 2, 'Umrah/Hajj Visa Compliance & Southern Border Caution',       'Ensure valid Umrah/Hajj/Visit visas via Nusuk, avoid restricted southern border zones, and follow extreme heat safety guidance.', TRUE, 'Saudi Ministry of Hajj & Umrah / Kemlu RI', 'https://visa.visitsaudi.com/', '2026-10-18T00:00:00Z', '2026-10-20T00:00:00Z'),
+(11, 1, 'Controlled Medication & Regional Airspace Notice',           'Obtain UAE Ministry of Health prior approval for prescription narcotics/psychotropics and monitor regional flight updates.', TRUE, 'UAE ICP & Ministry of Health', 'https://icp.gov.ae/en/', '2026-10-17T00:00:00Z', '2026-10-20T00:00:00Z'),
+(12, 2, 'Vigipirate Heightened Security Posture',                     'Expect armed patrols and bag checks at major transport terminals, museums, and public squares.', TRUE, 'France Diplomatie / Vigipirate', 'https://www.diplomatie.gouv.fr/en/', '2026-10-18T00:00:00Z', '2026-10-19T00:00:00Z'),
+(13, 2, 'UK ETA Requirement & Urban Street Safety',                   'Verify UK Visa / Electronic Travel Authorisation (ETA) rules before boarding and secure phones in crowded transit hubs.', TRUE, 'UK Home Office (GOV.UK)', 'https://www.gov.uk/check-uk-visa', '2026-10-18T00:00:00Z', '2026-10-20T00:00:00Z'),
+(14, 1, 'Schengen Border Spot Checks & Transit Security',             'Carry passport and Schengen visa/residence permit at land borders and major Deutsche Bahn stations.', TRUE, 'German Federal Foreign Office', 'https://www.auswaertiges-amt.de/en', '2026-10-15T00:00:00Z', '2026-10-20T00:00:00Z'),
+(15, 1, 'CBP Entry Compliance & Severe Weather Advisories',           'Carry printed proof of accommodation, return flights, and valid B1/B2/F1 visa documentation at U.S. ports of entry.', TRUE, 'U.S. Customs and Border Protection (CBP)', 'https://www.cbp.gov/travel/international-visitors', '2026-10-16T00:00:00Z', '2026-10-20T00:00:00Z'),
+(16, 3, 'Restricted 10-km Syrian Border Zone',                        'Avoid travel near Hatay, Kilis, Gaziantep, Sanliurfa, and Mardin border zones.', TRUE, 'U.S. Dept. of State / UK FCDO', 'https://www.gov.uk/foreign-travel-advice/turkey', '2026-10-17T00:00:00Z', '2026-10-20T00:00:00Z'),
+(17, 3, 'North Sinai & Western Desert Exclusion Zones',               'Civilian travel to North Sinai and Libyan border corridors is strictly prohibited.', TRUE, 'UK FCDO Travel Advice (Egypt)', 'https://www.gov.uk/foreign-travel-advice/egypt', '2026-10-19T00:00:00Z', '2026-10-20T00:00:00Z'),
+(18, 4, 'CRITICAL: Active Armed Conflict & Mandatory Registration',   'All WNI remaining in Syria must maintain daily contact with the KBRI Damascus Protection Task Force.', TRUE, 'Kemlu RI — Peduli WNI & KBRI Damaskus', 'https://kemlu.go.id/damascus', '2026-10-21T00:00:00Z', '2026-10-21T00:00:00Z'),
+(19, 4, 'CRITICAL: Aerial Strike Hazard & Evacuation Corridor',       'Coordinate overland evacuation clearance via KBRI Muscat (Oman).', TRUE, 'UK FCDO / KBRI Muscat (Accredited to Yemen)', 'https://www.gov.uk/foreign-travel-advice/yemen', '2026-10-21T00:00:00Z', '2026-10-21T00:00:00Z'),
+(20, 4, 'CRITICAL: Armed Conflict & Evacuation Coordination',         'WNI in Sudan must coordinate immediately with KBRI Khartoum (relocated operations via Port Sudan / Cairo).', TRUE, 'Kemlu RI & UK FCDO (Sudan)', 'https://www.gov.uk/foreign-travel-advice/sudan', '2026-10-21T00:00:00Z', '2026-10-21T00:00:00Z');
 
-INSERT INTO EmergencyContact (destination_country_id, mission_name, hotline, email) VALUES
-(1,  'KBRI Tokyo (Embassy of Indonesia in Japan)',            '+81-3-0000-0101 [DEMO - DO NOT DIAL]',      'consular.tokyo@demo-sentinel.id'),
-(2,  'KBRI Canberra (Embassy of Indonesia in Australia)',     '+61-2-0000-0104 [DEMO - DO NOT DIAL]',      'consular.canberra@demo-sentinel.id'),
-(3,  'KBRI Paris (Embassy of Indonesia in France)',           '+33-1-0000-0201 [DEMO - DO NOT DIAL]',      'consular.paris@demo-sentinel.id'),
-(4,  'KBRI Damaskus (Embassy of Indonesia in Syria)',         '+963-11-000-0403 [DEMO SOS - DO NOT DIAL]', 'sos.damascus@demo-sentinel.id'),
-(5,  'KBRI Bern (Embassy of Indonesia in Switzerland)',       '+41-31-000-0102 [DEMO - DO NOT DIAL]',      'consular.bern@demo-sentinel.id'),
-(6,  'KBRI Singapura (Embassy of Indonesia in Singapore)',    '+65-6000-0103 [DEMO - DO NOT DIAL]',        'consular.singapore@demo-sentinel.id'),
-(7,  'KBRI Wellington (Embassy of Indonesia in New Zealand)', '+64-4-000-0105 [DEMO - DO NOT DIAL]',       'consular.wellington@demo-sentinel.id'),
-(8,  'KBRI Bangkok (Embassy of Indonesia in Thailand)',       '+66-2-000-0202 [DEMO - DO NOT DIAL]',       'consular.bangkok@demo-sentinel.id'),
-(9,  'KBRI Ankara (Embassy of Indonesia in Turkiye)',         '+90-312-000-0301 [DEMO - DO NOT DIAL]',     'consular.ankara@demo-sentinel.id'),
-(10, 'KBRI Brasilia (Embassy of Indonesia in Brazil)',        '+55-61-0000-0204 [DEMO - DO NOT DIAL]',     'consular.brasilia@demo-sentinel.id'),
-(11, 'KBRI Kairo (Embassy of Indonesia in Egypt)',            '+20-2-0000-0302 [DEMO - DO NOT DIAL]',      'consular.cairo@demo-sentinel.id'),
-(12, 'KBRI Dakar (Accredited to Republic of Mali)',           '+221-33-000-0401 [DEMO SOS - DO NOT DIAL]', 'sos.dakar-mali@demo-sentinel.id'),
-(13, 'KBRI Havana (Accredited to Republic of Haiti)',         '+53-7-000-0402 [DEMO SOS - DO NOT DIAL]',   'sos.havana-haiti@demo-sentinel.id'),
-(14, 'KBRI Muscat (Accredited Evacuation Mission for Yemen)', '+968-24-000-0404 [DEMO SOS - DO NOT DIAL]', 'sos.muscat-yemen@demo-sentinel.id'),
-(15, 'KBRI Nairobi (Accredited to Somalia)',                  '+254-20-000-0405 [DEMO SOS - DO NOT DIAL]', 'sos.nairobi-somalia@demo-sentinel.id');
+INSERT INTO EmergencyContact (destination_country_id, mission_name, address, hotline, local_emergency, email, source_url, verified_at) VALUES
+(1,  'KBRI Tokyo (Embassy of Indonesia in Japan)',                          '5-2-9 Higashi-Gotanda, Shinagawa-ku, Tokyo 141-0022',               '+81-3-3441-4201 / +81-80-3506-8612 (Hotline WNI)',    'Police: 110 | Ambulance/Fire: 119',                'tokyo.kbri@kemlu.go.id',       'https://kemlu.go.id/tokyo',       '2026-10-20T00:00:00Z'),
+(2,  'KBRI Singapura (Embassy of Indonesia in Singapore)',                  '7 Chatsworth Road, Singapore 249761',                               '+65-6737-7422 / +65-9295-3964 (Hotline WNI)',       'Police: 999 | Ambulance/Fire: 995',                'singapura.kbri@kemlu.go.id',   'https://kemlu.go.id/singapore',   '2026-10-20T00:00:00Z'),
+(3,  'KBRI Kuala Lumpur (Embassy of Indonesia in Malaysia)',                '233 Jalan Tun Razak, 50400 Kuala Lumpur',                           '+60-3-2116-4016 / +60-12-890-2416 (Hotline WNI)',   'Emergency: 999 | Tourist Police: +60-3-2149-6590', 'kualalumpur.kbri@kemlu.go.id', 'https://kemlu.go.id/kualalumpur', '2026-10-20T00:00:00Z'),
+(4,  'KBRI Canberra (Embassy of Indonesia in Australia)',                   '8 Darwin Avenue, Yarralumla ACT 2600, Canberra',                    '+61-2-6250-8600 / +61-450-475-094 (Hotline WNI)',   'Triple Zero: 000',                                 'canberra.kbri@kemlu.go.id',    'https://kemlu.go.id/canberra',    '2026-10-20T00:00:00Z'),
+(5,  'KBRI Seoul (Embassy of Indonesia in South Korea)',                    '380 Yeouidaebang-ro, Yeongdeungpo-gu, Seoul 07342',                 '+82-2-783-5675 / +82-10-5450-1945 (Hotline WNI)',   'Police: 112 | Fire/Ambulance: 119',                'seoul.kbri@kemlu.go.id',       'https://kemlu.go.id/seoul',       '2026-10-20T00:00:00Z'),
+(6,  'KDEI Taipei (Indonesian Economic & Trade Office)',                    '6F, No. 550 Rui Guang Road, Neihu District, Taipei 114',            '+886-2-8752-6170 / +886-905-231-225 (Hotline WNI)', 'Police: 110 | Ambulance/Fire: 119',                'kdei@kdei-taipei.org',         'https://www.kdei-taipei.org/',    '2026-10-20T00:00:00Z'),
+(7,  'KJRI Hong Kong (Consulate General of Indonesia)',                     '127-129 Leighton Road, Causeway Bay, Hong Kong',                    '+852-3651-0200 / +852-5294-4184 (Hotline WNI)',     'Emergency: 999',                                   'hongkong.kjri@kemlu.go.id',    'https://kemlu.go.id/hongkong',    '2026-10-20T00:00:00Z'),
+(8,  'KBRI Hanoi (Embassy of Indonesia in Vietnam)',                        '50 Ngo Quyen Street, Hoan Kiem, Hanoi',                             '+84-24-3825-3353 / +84-90-419-2085 (Hotline WNI)',  'Police: 113 | Fire: 114 | Ambulance: 115',         'hanoi.kbri@kemlu.go.id',       'https://kemlu.go.id/hanoi',       '2026-10-20T00:00:00Z'),
+(9,  'KBRI Bangkok (Embassy of Indonesia in Thailand)',                     '600-602 Phetchaburi Road, Ratchathewi, Bangkok 10400',              '+66-2-252-3135 / +66-92-903-1103 (Hotline WNI)',    'Police: 191 | Tourist Police: 1155',               'bangkok.kbri@kemlu.go.id',     'https://kemlu.go.id/bangkok',     '2026-10-19T00:00:00Z'),
+(10, 'KBRI Riyadh & KJRI Jeddah (Missions of Indonesia in Saudi Arabia)',   'Diplomatic Quarter, Riyadh 11693 / Al-Mualifin St, Jeddah',         '+966-11-488-2800 / +966-50-360-9667 (Jeddah WNI)', 'Unified Emergency: 911 | Police: 999',             'riyadh.kbri@kemlu.go.id',      'https://kemlu.go.id/riyadh',      '2026-10-20T00:00:00Z'),
+(11, 'KBRI Abu Dhabi (Embassy of Indonesia in UAE)',                        'Zone 2, Sector 79, Villa 474, Abu Dhabi',                           '+971-2-445-4448 / +971-56-615-6259 (Hotline WNI)',  'Police: 999 | Ambulance: 998',                     'abudhabi.kbri@kemlu.go.id',    'https://kemlu.go.id/abudhabi',    '2026-10-20T00:00:00Z'),
+(12, 'KBRI Paris (Embassy of Indonesia in France)',                         '47-49 Rue Cortambert, 75116 Paris',                                 '+33-1-45-03-07-60 / +33-6-21-12-21-09 (WNI)',       'Police: 17 | EU Emergency: 112',                   'paris.kbri@kemlu.go.id',       'https://kemlu.go.id/paris',       '2026-10-19T00:00:00Z'),
+(13, 'KBRI London (Embassy of Indonesia in UK)',                            '30 Great Peter Street, London SW1P 2BU',                            '+44-20-7499-7661 / +44-7795-105-477 (Hotline WNI)', 'Emergency: 999 / 112',                             'london.kbri@kemlu.go.id',      'https://kemlu.go.id/london',      '2026-10-20T00:00:00Z'),
+(14, 'KBRI Berlin (Embassy of Indonesia in Germany)',                       'Lehrter Strasse 16-17, 10557 Berlin',                               '+49-30-478-070 / +49-152-2469-9439 (Hotline WNI)',  'Police: 110 | Fire/Medical: 112',                  'berlin.kbri@kemlu.go.id',      'https://kemlu.go.id/berlin',      '2026-10-20T00:00:00Z'),
+(15, 'KBRI Washington, D.C. (Embassy of Indonesia in USA)',                 '2020 Massachusetts Avenue NW, Washington, D.C. 20036',              '+1-202-775-5200 / +1-202-569-7996 (Hotline WNI)',   'Emergency: 911',                                   'washington.kbri@kemlu.go.id',  'https://kemlu.go.id/washington',  '2026-10-20T00:00:00Z'),
+(16, 'KBRI Ankara (Embassy of Indonesia in Turkey)',                        'Prof. Dr. Aziz Sancar Cd. No.10, Cankaya, Ankara',                  '+90-312-438-2190 / +90-532-135-2298 (Hotline WNI)', 'Emergency: 112',                                   'ankara.kbri@kemlu.go.id',      'https://kemlu.go.id/ankara',      '2026-10-20T00:00:00Z'),
+(17, 'KBRI Kairo (Embassy of Indonesia in Egypt)',                          '13 Aisha El-Taimouria, Garden City, Cairo',                         '+20-2-2794-7200 / +20-10-2222-9989 (Hotline WNI)',  'Police: 122 | Tourist Police: 126',                'cairo.kbri@kemlu.go.id',       'https://kemlu.go.id/cairo',       '2026-10-20T00:00:00Z'),
+(18, 'KBRI Damaskus (Embassy of Indonesia in Syria)',                       'Al-Mazzeh Eastern Villas, Damascus',                                '+963-11-611-9630 / +963-954-444-810 (SOS WNI)',     'Damascus Emergency: 112 / 110',                    'damascus.kbri@kemlu.go.id',    'https://kemlu.go.id/damascus',    '2026-10-21T00:00:00Z'),
+(19, 'KBRI Muscat (Accredited to Yemen)',                                   'Way 3017, Shatti Al Qurum, Muscat, Oman',                           '+968-2469-1050 / +968-9600-0210 (SOS WNI)',         'Sanaa Emergency: 199',                             'muscat.kbri@kemlu.go.id',      'https://kemlu.go.id/muscat',      '2026-10-21T00:00:00Z'),
+(20, 'KBRI Khartoum (Embassy of Indonesia in Sudan)',                       'Port Sudan Liaison / Diplomatic Corridor (Emergency Operations)',   '+249-90-007-3321 / +62-812-9007-0027 (Kemlu SOS)',  'Sudan Police: 999',                                'khartoum.kbri@kemlu.go.id',    'https://kemlu.go.id/khartoum',    '2026-10-21T00:00:00Z');
 
 INSERT INTO Watchlist (user_id, destination_country_id, reminder_note) VALUES
-(1, 1, 'Check JR Pass validity before departure'),
-(1, 2, 'Declare food items at customs');
+(1, 1,  'Register Visit Japan Web QR before departure'),
+(1, 4,  'Declare food items at customs'),
+(1, 18, 'Do not travel — L4 active conflict');

@@ -1,54 +1,33 @@
 /**
  * SENTINEL — Admin Verification Sources API
  *
- * POST   /api/admin/sources -> Add a clickable verification source (ADMINISTRATOR only)
+ * POST   /api/admin/sources -> Add a verified source (ADMINISTRATOR only)
  * DELETE /api/admin/sources?slug=...&id=... -> Remove an admin source (ADMINISTRATOR only)
  */
 
 import { NextResponse, type NextRequest } from "next/server";
+import { requireAdminSession } from "@/lib/admin-auth";
 import { getPool } from "@/lib/db";
 import { getDemoStore } from "@/lib/demo-store";
 import { findCatalogEntry } from "@/lib/destination-catalog";
-import { UserRole } from "@/lib/models";
-import { getSessionFromRequest } from "@/lib/session";
-
-function requireAdmin(request: NextRequest) {
-  const session = getSessionFromRequest(request);
-  if (!session) {
-    return {
-      ok: false as const,
-      response: NextResponse.json(
-        { success: false, error: "Authentication required." },
-        { status: 401 },
-      ),
-    };
-  }
-  if (session.user.role !== UserRole.ADMINISTRATOR) {
-    return {
-      ok: false as const,
-      response: NextResponse.json(
-        { success: false, error: "Administrator privileges required." },
-        { status: 403 },
-      ),
-    };
-  }
-  return { ok: true as const, session };
-}
-
-function isValidHttpsUrl(raw: string): boolean {
-  try {
-    const parsed = new URL(raw);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
-  } catch {
-    return false;
-  }
-}
+import {
+  normalizeSourceScope,
+  validateSourceUrl,
+  verifySourceReachability,
+} from "@/lib/source-validator";
 
 export async function POST(request: NextRequest) {
-  const auth = requireAdmin(request);
+  const auth = requireAdminSession(request);
   if (!auth.ok) return auth.response;
 
-  let body: { countrySlug?: unknown; name?: unknown; url?: unknown };
+  let body: {
+    countrySlug?: unknown;
+    name?: unknown;
+    url?: unknown;
+    scope?: unknown;
+    summary?: unknown;
+    allowSecondary?: unknown;
+  };
   try {
     body = await request.json();
   } catch {
@@ -63,13 +42,18 @@ export async function POST(request: NextRequest) {
   const entry = findCatalogEntry(slugInput);
   if (!entry) {
     return NextResponse.json(
-      { success: false, error: "Destination not found in 15-country whitelist." },
+      { success: false, error: "Destination not found in curated WNI whitelist." },
       { status: 404 },
     );
   }
 
   const name = typeof body.name === "string" ? body.name.trim() : "";
-  const url = typeof body.url === "string" ? body.url.trim() : "";
+  const rawUrl = typeof body.url === "string" ? body.url.trim() : "";
+  const scope = normalizeSourceScope(body.scope);
+  const summary =
+    typeof body.summary === "string" && body.summary.trim().length > 0
+      ? body.summary.trim().slice(0, 300)
+      : undefined;
 
   if (!name || name.length > 150) {
     return NextResponse.json(
@@ -77,23 +61,43 @@ export async function POST(request: NextRequest) {
       { status: 400 },
     );
   }
-  if (!url || url.length > 500 || !isValidHttpsUrl(url)) {
+
+  if (!rawUrl || rawUrl.length > 500) {
     return NextResponse.json(
-      { success: false, error: "A valid http(s):// source URL is required." },
+      { success: false, error: "A valid http(s):// source URL is required (max 500 chars)." },
       { status: 400 },
     );
   }
 
-  const nowIso = new Date().toISOString();
+  const urlCheck = validateSourceUrl(rawUrl, {
+    allowSecondary: body.allowSecondary !== false,
+  });
+  if (!urlCheck.valid) {
+    return NextResponse.json(
+      { success: false, error: urlCheck.error ?? "Invalid source URL." },
+      { status: 400 },
+    );
+  }
+
+  const reachability = await verifySourceReachability(urlCheck.normalizedUrl);
+  const nowIso = reachability.verifiedAt;
   const pool = getPool();
 
   if (pool) {
     try {
       const inserted = await pool.query<{ source_id: number }>(
-        `INSERT INTO AdvisorySource (destination_country_id, source_name, source_url, source_origin, published_at, updated_at)
-         VALUES ($1, $2, $3, 'ADMIN', $4, $4)
+        `INSERT INTO AdvisorySource (destination_country_id, source_name, source_url, source_origin, scope, summary, http_status, published_at, verified_at, updated_at)
+         VALUES ($1, $2, $3, 'ADMIN', $4, $5, $6, $7, $7, $7)
          RETURNING source_id;`,
-        [entry.countryId, name, url, nowIso],
+        [
+          entry.countryId,
+          name,
+          urlCheck.normalizedUrl,
+          scope,
+          summary ?? null,
+          reachability.httpStatus,
+          nowIso,
+        ],
       );
       return NextResponse.json(
         {
@@ -102,9 +106,14 @@ export async function POST(request: NextRequest) {
           source: {
             id: `db-${inserted.rows[0].source_id}`,
             name,
-            url,
+            url: urlCheck.normalizedUrl,
             origin: "ADMIN",
+            scope,
+            summary,
+            authorityTier: urlCheck.authorityTier,
+            httpStatus: reachability.httpStatus,
             publishedAt: nowIso,
+            verifiedAt: nowIso,
             fetchedAt: nowIso,
           },
         },
@@ -125,9 +134,14 @@ export async function POST(request: NextRequest) {
     id: `admin-${Date.now()}`,
     slug: entry.slug,
     name,
-    url,
+    url: urlCheck.normalizedUrl,
     origin: "ADMIN" as const,
+    scope,
+    summary,
+    authorityTier: urlCheck.authorityTier,
+    httpStatus: reachability.httpStatus,
     publishedAt: nowIso,
+    verifiedAt: nowIso,
     fetchedAt: nowIso,
   };
   store.customSources.set(entry.slug, [newSource, ...existing]);
@@ -139,7 +153,7 @@ export async function POST(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  const auth = requireAdmin(request);
+  const auth = requireAdminSession(request);
   if (!auth.ok) return auth.response;
 
   const slug = request.nextUrl.searchParams.get("slug") ?? "";

@@ -1,7 +1,7 @@
 /**
  * GET /api/advisories
- * Returns live/cached risk levels, lastUpdated timestamps, and clickable
- * verification sources (automated + admin-curated) for all 15 whitelisted countries.
+ * Returns multi-source risk levels, metric breakdowns, verified sources,
+ * live bulletins, and diplomatic/document enrichment for all 20 curated countries.
  */
 
 import { NextResponse } from "next/server";
@@ -11,13 +11,19 @@ import {
   type LiveCountryOverlay,
 } from "@/lib/advisory-sync";
 import { getDemoStore } from "@/lib/demo-store";
-import { DESTINATION_CATALOG } from "@/lib/destination-catalog";
+import {
+  DESTINATION_CATALOG,
+  getRequiredDocumentsForCountry,
+} from "@/lib/destination-catalog";
 
 export async function GET() {
   const syncResult = await syncAllAdvisories(false);
   const demoStore = getDemoStore();
 
-  const merged: Record<string, LiveCountryOverlay> = {};
+  const merged: Record<string, LiveCountryOverlay & {
+    requiredDocuments: ReturnType<typeof getRequiredDocumentsForCountry>;
+  }> = {};
+
   await Promise.all(
     DESTINATION_CATALOG.map(async (entry) => {
       const base = syncResult.overlays[entry.slug];
@@ -27,16 +33,44 @@ export async function GET() {
       );
       const override = demoStore.riskOverrides.get(entry.slug);
 
+      const effectiveLevel =
+        override?.riskLevel ?? base?.riskLevel ?? entry.riskLevel;
+      const effectiveCategory =
+        override?.riskCategory ?? base?.riskCategory ?? entry.riskCategory;
+
+      const metricBreakdown = [...(base?.metricBreakdown ?? [])];
+      if (override) {
+        metricBreakdown.unshift({
+          provider: "Admin / Kemlu RI Override",
+          level: override.riskLevel,
+          statusText: override.rationale || `Admin set L${override.riskLevel}`,
+          url: override.sourceUrl ?? entry.embassy.sourceUrl,
+          fetchedAt: override.updatedAt,
+        });
+      }
+
+      const docOverrides = demoStore.documentOverrides.get(entry.slug) ?? [];
+      const baseDocs = getRequiredDocumentsForCountry(entry.slug, effectiveLevel);
+      const docMap = new Map(baseDocs.map((d) => [d.id, d]));
+      for (const ov of docOverrides) {
+        if ((ov.minRiskLevel ?? 1) <= effectiveLevel) {
+          docMap.set(ov.id, ov);
+        }
+      }
+
       merged[entry.slug] = {
         slug: entry.slug,
-        riskLevel: override?.riskLevel ?? base?.riskLevel ?? entry.riskLevel,
-        riskCategory:
-          override?.riskCategory ?? base?.riskCategory ?? entry.riskCategory,
+        riskLevel: effectiveLevel,
+        riskCategory: effectiveCategory,
+        riskRationale: override?.rationale || base?.riskRationale,
+        metricBreakdown,
         lastUpdated:
           override?.updatedAt ?? base?.lastUpdated ?? entry.lastUpdated,
         feedStatus: base?.feedStatus ?? syncResult.feedStatus,
         sources: [...adminSources, ...(base?.sources ?? [])],
+        liveBulletins: base?.liveBulletins ?? [],
         liveTitle: base?.liveTitle,
+        requiredDocuments: Array.from(docMap.values()),
       };
     }),
   );
